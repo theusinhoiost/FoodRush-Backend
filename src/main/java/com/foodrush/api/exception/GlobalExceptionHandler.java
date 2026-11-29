@@ -9,6 +9,8 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.net.URI;
 import java.util.HashMap;
@@ -60,6 +62,24 @@ public class GlobalExceptionHandler {
         problemDetail.setTitle("Erro de Validação");
         problemDetail.setType(URI.create("https://api.foodrush.com/errors/validation"));
         problemDetail.setProperty("invalidParameters", errors);
+        return problemDetail;
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ProblemDetail handleMaxUploadSizeExceeded(MaxUploadSizeExceededException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.valueOf(413), "O arquivo enviado excede o tamanho máximo permitido (5 MB).");
+        problemDetail.setTitle("Arquivo Muito Grande");
+        problemDetail.setType(URI.create("https://api.foodrush.com/errors/payload-too-large"));
+        return problemDetail;
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    public ProblemDetail handleMissingServletRequestPart(MissingServletRequestPartException ex) {
+        ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST, "A parte obrigatória '" + ex.getRequestPartName() + "' não foi enviada na requisição.");
+        problemDetail.setTitle("Requisição Inválida");
+        problemDetail.setType(URI.create("https://api.foodrush.com/errors/validation"));
         return problemDetail;
     }
 

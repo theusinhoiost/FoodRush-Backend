@@ -19,22 +19,28 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class RestaurantService {
 
+  private static final String STORAGE_FOLDER = "restaurants";
+
   private final RestaurantRepository restaurantRepository;
   private final UserRepository userRepository;
   private final GeocodingService geocodingService;
+  private final StorageService storageService;
 
   public RestaurantService(
     RestaurantRepository restaurantRepository,
     UserRepository userRepository,
-    GeocodingService geocodingService
+    GeocodingService geocodingService,
+    StorageService storageService
   ) {
     this.restaurantRepository = restaurantRepository;
     this.userRepository = userRepository;
     this.geocodingService = geocodingService;
+    this.storageService = storageService;
   }
 
   public RestaurantResponseDTO create(RestaurantRequestDTO dto) {
@@ -85,7 +91,7 @@ public class RestaurantService {
       .build();
 
     Restaurant savedRestaurant = restaurantRepository.save(restaurant);
-    return RestaurantResponseDTO.fromEntity(savedRestaurant);
+    return toDTO(savedRestaurant);
   }
 
   @Cacheable(value = "restaurants")
@@ -94,7 +100,7 @@ public class RestaurantService {
     return restaurantRepository
       .findAll()
       .stream()
-      .map(RestaurantResponseDTO::fromEntity)
+      .map(this::toDTO)
       .collect(Collectors.toList());
   }
 
@@ -104,7 +110,7 @@ public class RestaurantService {
     Restaurant restaurant = restaurantRepository
       .findById(id)
       .orElseThrow(() -> new BusinessException("Restaurante não encontrado."));
-    return RestaurantResponseDTO.fromEntity(restaurant);
+    return toDTO(restaurant);
   }
 
   public RestaurantResponseDTO toggleOpenStatus(UUID id) {
@@ -122,7 +128,7 @@ public class RestaurantService {
 
     restaurant.setIsOpen(!restaurant.getIsOpen());
     Restaurant updated = restaurantRepository.save(restaurant);
-    return RestaurantResponseDTO.fromEntity(updated);
+    return toDTO(updated);
   }
 
   public RestaurantResponseDTO update(UUID id, RestaurantRequestDTO dto) {
@@ -175,7 +181,7 @@ public class RestaurantService {
     restaurant.setAddress(resolvedAddress);
 
     Restaurant updatedRestaurant = restaurantRepository.save(restaurant);
-    return RestaurantResponseDTO.fromEntity(updatedRestaurant);
+    return toDTO(updatedRestaurant);
   }
 
   public RestaurantResponseDTO patch(UUID id, RestaurantPatchRequestDTO dto) {
@@ -254,7 +260,57 @@ public class RestaurantService {
     }
 
     Restaurant updatedRestaurant = restaurantRepository.save(restaurant);
-    return RestaurantResponseDTO.fromEntity(updatedRestaurant);
+    return toDTO(updatedRestaurant);
+  }
+
+  @CacheEvict(value = "restaurants", allEntries = true)
+  @Transactional
+  public RestaurantResponseDTO uploadImage(
+    UUID id,
+    MultipartFile file,
+    String authenticatedEmail
+  ) {
+    Restaurant restaurant = restaurantRepository
+      .findById(id)
+      .orElseThrow(() -> new BusinessException("Restaurante não encontrado."));
+
+    validateRestaurantOwnership(restaurant, authenticatedEmail);
+
+    String previousKey = restaurant.getImageKey();
+    String newKey = storageService.uploadImage(STORAGE_FOLDER, restaurant.getId(), file);
+
+    restaurant.setImageKey(newKey);
+    Restaurant updatedRestaurant = restaurantRepository.save(restaurant);
+
+    if (previousKey != null && !previousKey.isBlank()) {
+      storageService.delete(previousKey);
+    }
+
+    return toDTO(updatedRestaurant);
+  }
+
+  @CacheEvict(value = "restaurants", allEntries = true)
+  @Transactional
+  public void deleteImage(UUID id, String authenticatedEmail) {
+    Restaurant restaurant = restaurantRepository
+      .findById(id)
+      .orElseThrow(() -> new BusinessException("Restaurante não encontrado."));
+
+    validateRestaurantOwnership(restaurant, authenticatedEmail);
+
+    String previousKey = restaurant.getImageKey();
+    if (previousKey != null && !previousKey.isBlank()) {
+      restaurant.setImageKey(null);
+      restaurantRepository.save(restaurant);
+      storageService.delete(previousKey);
+    }
+  }
+
+  private RestaurantResponseDTO toDTO(Restaurant restaurant) {
+    String imageUrl = storageService != null
+      ? storageService.generatePresignedUrl(restaurant.getImageKey())
+      : null;
+    return RestaurantResponseDTO.fromEntity(restaurant, imageUrl);
   }
 
   private void validateRestaurantOwnership(Restaurant restaurant, String authenticatedEmail) {

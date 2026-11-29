@@ -13,6 +13,7 @@ services:
       - grafana
       - prometheus
       - rabbitmq
+      - rustfs
 
   postgres:
     image: postgres:17-alpine
@@ -89,7 +90,24 @@ services:
     depends_on:
       - prometheus
 
+  rustfs:
+    image: docker.io/rustfs/rustfs:latest
+    container_name: foodrush-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_VOLUMES: "/data"
+    ports:
+      - "127.0.0.1:${RUSTFS_PORT:-9000}:9000"
+    volumes:
+      - rustfs_data:/data
+
 volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  rustfs_data:

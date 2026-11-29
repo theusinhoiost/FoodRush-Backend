@@ -63,9 +63,19 @@ public record RestaurantResponseDTO(
     description = "Mercado Pago collector identifier of the restaurant partner",
     example = "123456789"
   )
-  String mpCollectorId
+  String mpCollectorId,
+
+  @Schema(
+    description = "Temporary presigned URL for the restaurant logo/banner image",
+    example = "https://storage.railway.app/bucket/restaurants/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1/logo.webp"
+  )
+  String imageUrl
 ) implements Serializable {
   public static RestaurantResponseDTO fromEntity(Restaurant restaurant) {
+    return fromEntity(restaurant, null);
+  }
+
+  public static RestaurantResponseDTO fromEntity(Restaurant restaurant, String imageUrl) {
     return new RestaurantResponseDTO(
       restaurant.getId(),
       restaurant.getOwner() != null ? restaurant.getOwner().getId() : null,
@@ -78,7 +88,8 @@ public record RestaurantResponseDTO(
       restaurant.getIsOpen(),
       restaurant.getCommissionRate() != null ? restaurant.getCommissionRate() : new BigDecimal("10.00"),
       Boolean.TRUE.equals(restaurant.getMpConnected()),
-      restaurant.getMpCollectorId()
+      restaurant.getMpCollectorId(),
+      imageUrl
     );
   }
 }

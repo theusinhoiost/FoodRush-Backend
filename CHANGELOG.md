@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **S3 / Railway Bucket Image Upload & Presigned URLs (`config/S3Config`, `config/StorageProperties`, `service/S3StorageService`, `controller/UserController`, `db/migration/V8__add_image_key_columns.sql`):**
+  - Integrated AWS SDK for Java v2 (`software.amazon.awssdk:s3:2.29.52`) configured for S3-compatible Railway Storage Buckets with automatic fallback (`NoOpStorageService`) when storage credentials are not set.
+  - Added Flyway migration `V8__add_image_key_columns.sql` introducing `image_key` to `restaurants`, `menu_items`, and `users`.
+  - Added magic-byte image validation (`ImageValidationUtil`) enforcing JPEG, PNG, and WebP formats up to 5 MB and generating unique UUID object keys per entity.
+  - Added image upload and removal endpoints:
+    - `PATCH /api/v1/restaurants/{id}/image` & `DELETE /api/v1/restaurants/{id}/image`
+    - `PATCH /api/v1/menu-items/{id}/image` & `DELETE /api/v1/menu-items/{id}/image`
+    - `GET /api/v1/users/me`, `PATCH /api/v1/users/me/image` & `DELETE /api/v1/users/me/image`
+  - Exposed temporary presigned GET URLs (`imageUrl`) on `RestaurantResponseDTO`, `MenuItemResponseDTO`, and `UserResponseDTO`, with automatic cleanup of replaced/deleted images.
+  - Added RFC 7807 `ProblemDetail` handlers for `MaxUploadSizeExceededException` (413) and `MissingServletRequestPartException` (400) in `GlobalExceptionHandler`.
+  - Added local **RustFS** (`docker.io/rustfs/rustfs:latest`) to `docker-compose.yml` bound strictly to `127.0.0.1:9000`, with Console proxied via Nginx at `/storage/` and optional `STORAGE_AUTO_CREATE_BUCKET=true` for offline local testing alongside production Railway Storage Bucket support.
+
 ### Fixed
 - **Mandatory Complement Groups Validation (`service/OrderService`):**
   - Added strict validation in `OrderService.create()` verifying that mandatory complement groups (`required = true` or `minQuantity > 0`) have sufficient selections before placing an order.
