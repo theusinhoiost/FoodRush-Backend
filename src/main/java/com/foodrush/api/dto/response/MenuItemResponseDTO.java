@@ -30,7 +30,13 @@ public record MenuItemResponseDTO(
     List<MenuItemSizeDetailDTO> sizes,
 
     @Schema(description = "Available complement and customization groups")
-    List<ComplementGroupDetailDTO> complementGroups
+    List<ComplementGroupDetailDTO> complementGroups,
+
+    @Schema(
+        description = "Temporary presigned URL for the dish image",
+        example = "https://storage.railway.app/bucket/menu-items/cccccccc-cccc-cccc-cccc-ccccccccccc1/dish.webp"
+    )
+    String imageUrl
 ) implements Serializable {}
 
 

@@ -19,6 +19,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
   @EntityGraph(attributePaths = { "address" })
   Optional<User> findById(UUID id);
 
+  @EntityGraph(attributePaths = { "address" })
   Optional<User> findByEmail(String email);
 
   boolean existsByEmail(String email);

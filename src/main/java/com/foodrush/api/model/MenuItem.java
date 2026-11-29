@@ -35,6 +35,9 @@ public class MenuItem {
   @Column(name = "available", nullable = false)
   private Boolean available = true;
 
+  @Column(name = "image_key", length = 255)
+  private String imageKey;
+
   @OneToMany(
     mappedBy = "menuItem",
     cascade = CascadeType.ALL,
@@ -59,6 +62,7 @@ public class MenuItem {
     String description,
     BigDecimal basePrice,
     Boolean available,
+    String imageKey,
     List<MenuItemSize> sizes,
     List<ComplementGroup> complementGroups
   ) {
@@ -68,6 +72,7 @@ public class MenuItem {
     this.description = description;
     this.basePrice = basePrice != null ? basePrice : BigDecimal.ZERO;
     this.available = available != null ? available : true;
+    this.imageKey = imageKey;
     this.sizes = sizes != null ? sizes : new ArrayList<>();
     this.complementGroups =
       complementGroups != null ? complementGroups : new ArrayList<>();

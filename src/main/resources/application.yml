@@ -29,6 +29,16 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
 
+  cache:
+    redis:
+      time-to-live: 30m
+
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: 5MB
+      max-request-size: 6MB
+
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -56,6 +66,18 @@ springdoc:
 opencage:
   api:
     key: ${OPENCAGE_API_KEY:}
+
+storage:
+  s3:
+    endpoint: ${AWS_ENDPOINT_URL:}
+    region: ${AWS_DEFAULT_REGION:auto}
+    bucket: ${AWS_S3_BUCKET_NAME:}
+    access-key-id: ${AWS_ACCESS_KEY_ID:}
+    secret-access-key: ${AWS_SECRET_ACCESS_KEY:}
+    path-style-access: ${AWS_S3_PATH_STYLE_ACCESS:true}
+    auto-create-bucket: ${STORAGE_AUTO_CREATE_BUCKET:false}
+    presigned-url-expiration-minutes: ${STORAGE_PRESIGNED_URL_EXPIRATION_MINUTES:60}
+    max-file-size-bytes: ${STORAGE_MAX_FILE_SIZE_BYTES:5242880}
 
 mercadopago:
   access-token: ${MERCADOPAGO_ACCESS_TOKEN:}

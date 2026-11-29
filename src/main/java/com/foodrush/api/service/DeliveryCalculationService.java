@@ -23,6 +23,7 @@ public class DeliveryCalculationService {
   public static final int MINUTES_PER_KM = 4;
 
   private final RestaurantRepository restaurantRepository;
+  private final StorageService storageService;
 
   /**
    * Calculates dynamic delivery fee and estimated delivery duration based on Haversine distance.
@@ -97,7 +98,10 @@ public class DeliveryCalculationService {
           );
           return dist <= radiusKm;
         })
-        .map(RestaurantResponseDTO::fromEntity)
+        .map(r -> RestaurantResponseDTO.fromEntity(
+            r,
+            storageService != null ? storageService.generatePresignedUrl(r.getImageKey()) : null
+        ))
         .toList();
   }
 }

@@ -41,6 +41,9 @@ public class User {
   @Column(name = "active", nullable = false)
   private Boolean active = true;
 
+  @Column(name = "image_key", length = 255)
+  private String imageKey;
+
   @OneToOne(
     fetch = FetchType.LAZY,
     cascade = CascadeType.ALL,
@@ -65,6 +68,7 @@ public class User {
     String cpf,
     RoleType role,
     Boolean active,
+    String imageKey,
     Address address,
     OffsetDateTime createdAt
   ) {
@@ -76,6 +80,7 @@ public class User {
     this.cpf = cpf;
     this.role = role;
     this.active = active != null ? active : true;
+    this.imageKey = imageKey;
     this.address = address;
     this.createdAt = createdAt;
   }

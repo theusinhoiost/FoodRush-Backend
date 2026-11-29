@@ -21,6 +21,8 @@ RESTful food delivery API (**FoodRush**), built with **Java 25** and **Spring Bo
   - SpringDoc OpenAPI `2.8.5` (`springdoc-openapi-starter-webmvc-ui`) with HTTP Bearer JWT authentication support
 - **Payment Processing (Mercado Pago):**
   - Mercado Pago Official Java SDK `3.7.0` (`com.mercadopago:sdk-java`) for Checkout Transparente (Pix instant payments, QR code generation, and automated Webhook / IPN processing)
+- **Object Storage (Railway Bucket / S3):**
+  - AWS SDK for Java v2 (`software.amazon.awssdk:s3`) for S3-compatible image uploads (restaurants, menu items, and user avatars) with magic-byte validation and temporary presigned GET URLs
 - **Validation & Error Handling:**
   - Jakarta Bean Validation (`spring-boot-starter-validation`) + custom constraint validators (`@ValidCPF`, `@ValidCNPJ`, `@ValidPhone`, `@ValidCEP`)
   - Standardized responses using **RFC 7807 (`ProblemDetail`)** via `GlobalExceptionHandler`

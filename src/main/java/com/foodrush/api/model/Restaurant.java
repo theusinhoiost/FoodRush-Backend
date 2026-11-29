@@ -75,6 +75,9 @@ public class Restaurant {
   @Column(name = "mp_connected_at")
   private java.time.OffsetDateTime mpConnectedAt;
 
+  @Column(name = "image_key", length = 255)
+  private String imageKey;
+
   @OneToMany(
     mappedBy = "restaurant",
     cascade = CascadeType.ALL,
@@ -102,6 +105,7 @@ public class Restaurant {
     String mpRefreshToken,
     Boolean mpConnected,
     java.time.OffsetDateTime mpConnectedAt,
+    String imageKey,
     List<MenuItem> menuItems
   ) {
     this.id = id;
@@ -120,6 +124,7 @@ public class Restaurant {
     this.mpRefreshToken = mpRefreshToken;
     this.mpConnected = mpConnected != null ? mpConnected : false;
     this.mpConnectedAt = mpConnectedAt;
+    this.imageKey = imageKey;
     this.menuItems = menuItems != null ? menuItems : new ArrayList<>();
   }
 

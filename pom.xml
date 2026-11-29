@@ -166,6 +166,12 @@
     <artifactId>jopencage</artifactId>
     <version>3.0.0</version>
 </dependency>
+		<!-- AWS SDK v2 S3 (Railway Bucket / S3-compatible object storage) -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<version>2.29.52</version>
+		</dependency>
 	</dependencies>
 
 	<build>

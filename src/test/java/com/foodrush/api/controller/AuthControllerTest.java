@@ -84,7 +84,8 @@ class AuthControllerTest {
                 "CLIENT",
                 true,
                 addressResponse,
-                OffsetDateTime.now()
+                OffsetDateTime.now(),
+                null
         );
 
         when(userService.create(any(UserRequestDTO.class))).thenReturn(userResponseDTO);
