@@ -188,19 +188,26 @@ public class MenuService {
   }
 
   private void validateRestaurantOwnership(Restaurant restaurant, String authenticatedEmail) {
-    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
-      return; // Permite chamadas internas ou testes que não passam email
-    }
-
-    User owner = restaurant.getOwner();
-    boolean isOwner = owner != null && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
-
     org.springframework.security.core.Authentication auth =
         org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
     boolean isAdmin = auth != null && auth.getAuthorities().stream()
         .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    if (isAdmin) {
+      return;
+    }
 
-    if (!isOwner && !isAdmin) {
+    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Você não possui permissão para modificar o cardápio deste restaurante."
+      );
+    }
+
+    User owner = restaurant.getOwner();
+    boolean isOwner = owner != null
+        && owner.getEmail() != null
+        && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    if (!isOwner) {
       throw new org.springframework.security.access.AccessDeniedException(
           "Você não possui permissão para modificar o cardápio deste restaurante."
       );

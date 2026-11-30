@@ -361,15 +361,22 @@ public class RestaurantService {
   }
 
   private void validateRestaurantOwnership(Restaurant restaurant, String authenticatedEmail) {
-    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+    if (isAdmin()) {
       return;
     }
 
-    User owner = restaurant.getOwner();
-    boolean isOwner = owner != null && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
-    boolean isAdmin = isAdmin();
+    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+      throw new AccessDeniedException(
+        "Você não possui permissão para modificar as informações deste restaurante."
+      );
+    }
 
-    if (!isOwner && !isAdmin) {
+    User owner = restaurant.getOwner();
+    boolean isOwner = owner != null
+        && owner.getEmail() != null
+        && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    if (!isOwner) {
       throw new AccessDeniedException(
         "Você não possui permissão para modificar as informações deste restaurante."
       );

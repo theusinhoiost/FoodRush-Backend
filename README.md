@@ -31,7 +31,7 @@ RESTful food delivery API (**FoodRush**), built with **Java 25** and **Spring Bo
 ## Prerequisites
 
 - **JDK 25** installed
-- **Docker** & **Docker Compose** (to run PostgreSQL, Redis, RabbitMQ, Prometheus, and Grafana locally)
+- **Podman** & **Podman Compose** (or **Docker** & **Docker Compose**) to run Nginx, PostgreSQL, Redis, RabbitMQ, Prometheus, Grafana, and RustFS locally
 
 ## Project Structure
 
@@ -207,7 +207,7 @@ foodrush-api/
    Default values for local development:
    | Variable | Default Value | Description |
    | :--- | :--- | :--- |
-   | `NGINX_PORT` | `80` | Nginx Reverse Proxy / API Gateway external port |
+   | `NGINX_PORT` | `8081` | Nginx Reverse Proxy / API Gateway external port (default `8081` for rootless Podman; set `80` if using Docker or rootful Podman) |
    | `POSTGRES_DB` | `foodrush_db` | PostgreSQL database name |
    | `POSTGRES_USER` / `DB_USERNAME` | `postgres` | PostgreSQL username |
    | `POSTGRES_PASSWORD` / `DB_PASSWORD` | `postgres` | PostgreSQL password |
@@ -230,17 +230,23 @@ foodrush-api/
    | `MERCADOPAGO_WEBHOOK_SECRET` | *(optional)* | Mercado Pago Webhook Secret for signature validation |
    | `MERCADOPAGO_NOTIFICATION_URL` | *(optional)* | Public webhook callback URL for Mercado Pago notifications |
 
-3. **Start Infrastructure Services with Docker Compose:**
+3. **Start Infrastructure Services with Podman Compose (or Docker Compose):**
    ```bash
+   # Using Podman Compose
+   podman-compose up -d
+   # or: podman compose up -d
+
+   # Or using Docker Compose
    docker compose up -d
    ```
-   This spins up the isolated Docker network with **Nginx** as the single external gateway on port `80`:
-   - **Nginx API Gateway:** `http://localhost` (Healthcheck: `http://localhost/health`)
+   This spins up the isolated container network (`foodrush_net`) with **Nginx** as the single external gateway on port `8081` (or `NGINX_PORT` from `.env`):
+   - **Nginx API Gateway:** `http://localhost:8081` (Healthcheck: `http://localhost:8081/health`)
    - **PostgreSQL 17:** `127.0.0.1:5432` (loopback only)
    - **Redis 7:** `127.0.0.1:6379` (loopback only)
-   - **RabbitMQ 4:** AMQP on `127.0.0.1:5672` (Management UI via Nginx: `http://localhost/rabbitmq/` — `guest`/`guest`)
-   - **Prometheus:** Internal only (Web UI via Nginx: `http://localhost/prometheus/`)
-   - **Grafana:** Internal only (Web UI via Nginx: `http://localhost/grafana/` — `admin`/`admin`)
+   - **RabbitMQ 4:** AMQP on `127.0.0.1:5672` (Management UI via Nginx: `http://localhost:8081/rabbitmq/` — `guest`/`guest`)
+   - **RustFS (Local S3-Compatible Object Storage):** S3 API on `127.0.0.1:9000` (Console UI via Nginx: `http://localhost:8081/storage/` — `rustfsadmin`/`rustfsadmin`)
+   - **Prometheus:** Internal only (Web UI via Nginx: `http://localhost:8081/prometheus/`)
+   - **Grafana:** Internal only (Web UI via Nginx: `http://localhost:8081/grafana/` — `admin`/`admin`)
 
 4. **Build and Run the Application (Locally):**
    ```bash
@@ -267,8 +273,8 @@ foodrush-api/
 
 Once the application is running, access Swagger UI through the Nginx Gateway (or directly on port `8080` in local dev):
 
-- **Swagger UI (via Nginx Gateway):** [http://localhost/api/v1/docs](http://localhost/api/v1/docs)
-- **OpenAPI JSON Spec (via Nginx Gateway):** [http://localhost/api/v1/docs/json](http://localhost/api/v1/docs/json)
+- **Swagger UI (via Nginx Gateway):** [http://localhost:8081/api/v1/docs](http://localhost:8081/api/v1/docs)
+- **OpenAPI JSON Spec (via Nginx Gateway):** [http://localhost:8081/api/v1/docs/json](http://localhost:8081/api/v1/docs/json)
 - **Direct Local Dev Port:** [http://localhost:8080/api/v1/docs](http://localhost:8080/api/v1/docs)
 
 ## API Endpoints
@@ -354,14 +360,14 @@ The application uses a **Topic Exchange** (`foodrush.orders.exchange`) to publis
 The API provides full metrics via **Spring Boot Actuator** and **Micrometer Prometheus**, protected by the **Nginx API Gateway**:
 
 - **Gateway & Actuator Endpoints:**
-  - Gateway Healthcheck: [http://localhost/health](http://localhost/health)
-  - API Healthcheck: [http://localhost/api/v1/actuator/health](http://localhost/api/v1/actuator/health)
+  - Gateway Healthcheck: [http://localhost:8081/health](http://localhost:8081/health)
+  - API Healthcheck: [http://localhost:8081/api/v1/actuator/health](http://localhost:8081/api/v1/actuator/health)
   - Prometheus metrics (internal scraping only; blocked externally with `403 Forbidden` at Nginx): `http://host.docker.internal:8080/api/v1/actuator/prometheus`
-- **Prometheus (via Nginx):** [http://localhost/prometheus/](http://localhost/prometheus/)
+- **Prometheus (via Nginx):** [http://localhost:8081/prometheus/](http://localhost:8081/prometheus/)
   - Automatic 5s scrape configured in `docker/prometheus/prometheus.yml`.
-- **Grafana (via Nginx):** [http://localhost/grafana/](http://localhost/grafana/) (User: `admin` / Password: `admin`)
+- **Grafana (via Nginx):** [http://localhost:8081/grafana/](http://localhost:8081/grafana/) (User: `admin` / Password: `admin`)
   - **Pre-provisioned DataSources:** Both **Prometheus** (`uid: prometheus`) and **PostgreSQL** (`uid: postgres`) are automatically configured via `docker/grafana/provisioning/datasources/prometheus.yml`.
-  - **Pre-provisioned Dashboard:** Open [http://localhost/grafana/d/foodrush-overview](http://localhost/grafana/d/foodrush-overview) (**FoodRush API — Painel de Negócio & Observabilidade**) to view pre-built charts for:
+  - **Pre-provisioned Dashboard:** Open [http://localhost:8081/grafana/d/foodrush-overview](http://localhost:8081/grafana/d/foodrush-overview) (**FoodRush API — Painel de Negócio & Observabilidade**) to view pre-built charts for:
     - Total Users, Restaurants, Menu Items, Orders, and Gross Sales Volume (R$).
     - Users by Role (`CLIENT`, `RESTAURANT`, `COURIER`, `ADMIN`) and Orders by Status (`CREATED`, `PAID`, `PREPARING`, `READY`, `IN_ROUTE`, `DELIVERED`, `CANCELED`).
     - Open vs Closed Restaurants and Restaurant Performance Table.
