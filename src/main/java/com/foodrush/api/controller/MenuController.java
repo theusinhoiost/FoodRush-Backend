@@ -18,9 +18,11 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping
@@ -224,6 +226,107 @@ public class MenuController {
   ) {
     String email = principal != null ? principal.getName() : null;
     menuService.delete(id, email);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PatchMapping(value = "/menu-items/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Operation(
+      summary = "Upload or replace dish image",
+      description = "Uploads a JPEG, PNG, or WebP image (max 5 MB) for a menu item to S3/Railway Bucket, replaces any previous image, and returns the updated dish with a temporary presigned image URL.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(
+              responseCode = "200",
+              description = "Dish image uploaded successfully",
+              content = @Content(
+                  mediaType = "application/json",
+                  schema = @Schema(implementation = MenuItemResponseDTO.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "400",
+              description = "Missing file part in multipart request",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "413",
+              description = "Uploaded file exceeds maximum allowed size",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Menu item not found or invalid image format",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<MenuItemResponseDTO> uploadMenuItemImage(
+      @Parameter(description = "Unique UUID of the menu item", required = true)
+      @PathVariable UUID id,
+      @Parameter(description = "Image file (JPEG, PNG, or WebP, max 5 MB)", required = true)
+      @RequestParam("file") MultipartFile file,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    MenuItemResponseDTO updated = menuService.uploadImage(id, file, email);
+    return ResponseEntity.ok(updated);
+  }
+
+  @DeleteMapping("/menu-items/{id}/image")
+  @Operation(
+      summary = "Remove dish image",
+      description = "Removes the dish's image reference and deletes the corresponding object from S3/Railway Bucket.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(responseCode = "204", description = "Dish image removed successfully"),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Menu item not found with the specified ID",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<Void> deleteMenuItemImage(
+      @Parameter(description = "Unique UUID of the menu item", required = true)
+      @PathVariable UUID id,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    menuService.deleteImage(id, email);
     return ResponseEntity.noContent().build();
   }
 }

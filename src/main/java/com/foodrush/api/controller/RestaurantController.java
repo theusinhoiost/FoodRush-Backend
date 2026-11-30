@@ -21,9 +21,11 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/restaurants")
@@ -406,5 +408,207 @@ public class RestaurantController {
   ) {
     DeliveryFeeEstimateResponseDTO estimate = deliveryCalculationService.estimateForRestaurant(id, lat, lon);
     return ResponseEntity.ok(estimate);
+  }
+
+  @PatchMapping(value = "/{id}/image", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Operation(
+      summary = "Upload or replace restaurant image",
+      description = "Uploads a JPEG, PNG, or WebP image (max 5 MB) for the restaurant to S3/Railway Bucket, replaces any previous image, and returns the updated restaurant with a temporary presigned image URL.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(
+              responseCode = "200",
+              description = "Restaurant image uploaded successfully",
+              content = @Content(
+                  mediaType = "application/json",
+                  schema = @Schema(implementation = RestaurantResponseDTO.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "400",
+              description = "Missing file part in multipart request",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "413",
+              description = "Uploaded file exceeds maximum allowed size",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Restaurant not found or invalid image format",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<RestaurantResponseDTO> uploadImage(
+      @Parameter(description = "Unique UUID of the restaurant", required = true)
+      @PathVariable UUID id,
+      @Parameter(description = "Image file (JPEG, PNG, or WebP, max 5 MB)", required = true)
+      @RequestParam("file") MultipartFile file,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    RestaurantResponseDTO updated = restaurantService.uploadImage(id, file, email);
+    return ResponseEntity.ok(updated);
+  }
+
+  @DeleteMapping("/{id}/image")
+  @Operation(
+      summary = "Remove restaurant image",
+      description = "Removes the restaurant's image reference and deletes the corresponding object from S3/Railway Bucket.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(responseCode = "204", description = "Restaurant image removed successfully"),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Restaurant not found with the specified ID",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<Void> deleteImage(
+      @Parameter(description = "Unique UUID of the restaurant", required = true)
+      @PathVariable UUID id,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    restaurantService.deleteImage(id, email);
+    return ResponseEntity.noContent().build();
+  }
+
+  @PatchMapping(value = "/{id}/banner", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+  @Operation(
+      summary = "Upload or replace restaurant banner image",
+      description = "Uploads a JPEG, PNG, or WebP background banner/cover image (max 5 MB) for the restaurant to S3/Railway Bucket, replaces any previous banner, and returns the updated restaurant with a temporary presigned banner URL.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(
+              responseCode = "200",
+              description = "Restaurant banner image uploaded successfully",
+              content = @Content(
+                  mediaType = "application/json",
+                  schema = @Schema(implementation = RestaurantResponseDTO.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "400",
+              description = "Missing file part in multipart request",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "413",
+              description = "Uploaded file exceeds maximum allowed size",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Restaurant not found or invalid image format",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<RestaurantResponseDTO> uploadBanner(
+      @Parameter(description = "Unique UUID of the restaurant", required = true)
+      @PathVariable UUID id,
+      @Parameter(description = "Banner image file (JPEG, PNG, or WebP, max 5 MB)", required = true)
+      @RequestParam("file") MultipartFile file,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    RestaurantResponseDTO updated = restaurantService.uploadBanner(id, file, email);
+    return ResponseEntity.ok(updated);
+  }
+
+  @DeleteMapping("/{id}/banner")
+  @Operation(
+      summary = "Remove restaurant banner image",
+      description = "Removes the restaurant's banner image reference and deletes the corresponding object from S3/Railway Bucket.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  @ApiResponses(
+      value = {
+          @ApiResponse(responseCode = "204", description = "Restaurant banner image removed successfully"),
+          @ApiResponse(responseCode = "401", description = "Missing or invalid JWT Bearer token", content = @Content),
+          @ApiResponse(
+              responseCode = "403",
+              description = "Access denied: authenticated user is not the restaurant owner or admin",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+          @ApiResponse(
+              responseCode = "422",
+              description = "Restaurant not found with the specified ID",
+              content = @Content(
+                  mediaType = "application/problem+json",
+                  schema = @Schema(implementation = ProblemDetail.class)
+              )
+          ),
+      }
+  )
+  public ResponseEntity<Void> deleteBanner(
+      @Parameter(description = "Unique UUID of the restaurant", required = true)
+      @PathVariable UUID id,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    restaurantService.deleteBanner(id, email);
+    return ResponseEntity.noContent().build();
   }
 }

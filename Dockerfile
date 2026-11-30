@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # Stage 1: Build application with JDK 25
-FROM eclipse-temurin:25-jdk AS builder
+FROM docker.io/library/eclipse-temurin:25-jdk AS builder
 
 WORKDIR /build
 
@@ -15,7 +15,7 @@ COPY src/ src/
 RUN ./mvnw clean package -DskipTests -B
 
 # Stage 2: Minimal runtime image with JRE 25 and non-root execution
-FROM eclipse-temurin:25-jre
+FROM docker.io/library/eclipse-temurin:25-jre
 
 WORKDIR /app
 

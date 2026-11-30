@@ -20,13 +20,17 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 @RequiredArgsConstructor
 public class MenuService {
 
+  private static final String STORAGE_FOLDER = "menu-items";
+
   private final MenuItemRepository menuItemRepository;
   private final RestaurantRepository restaurantRepository;
+  private final StorageService storageService;
 
   @Cacheable(value = "restaurant_menu", key = "#restaurantId")
   @Transactional(readOnly = true)
@@ -139,23 +143,71 @@ public class MenuService {
 
     validateRestaurantOwnership(item.getRestaurant(), authenticatedEmail);
 
+    String previousKey = item.getImageKey();
     menuItemRepository.delete(item);
+    if (storageService != null && previousKey != null && !previousKey.isBlank()) {
+      storageService.delete(previousKey);
+    }
+  }
+
+  @CacheEvict(value = "restaurant_menu", allEntries = true)
+  @Transactional
+  public MenuItemResponseDTO uploadImage(UUID id, MultipartFile file, String authenticatedEmail) {
+    MenuItem item = menuItemRepository.findById(id)
+        .orElseThrow(() -> new BusinessException("Menu item not found with ID: " + id));
+
+    validateRestaurantOwnership(item.getRestaurant(), authenticatedEmail);
+
+    String previousKey = item.getImageKey();
+    String newKey = storageService.uploadImage(STORAGE_FOLDER, item.getId(), file);
+
+    item.setImageKey(newKey);
+    MenuItem updated = menuItemRepository.save(item);
+
+    if (previousKey != null && !previousKey.isBlank()) {
+      storageService.delete(previousKey);
+    }
+
+    return toDTO(loadFullMenuItem(updated));
+  }
+
+  @CacheEvict(value = "restaurant_menu", allEntries = true)
+  @Transactional
+  public void deleteImage(UUID id, String authenticatedEmail) {
+    MenuItem item = menuItemRepository.findById(id)
+        .orElseThrow(() -> new BusinessException("Menu item not found with ID: " + id));
+
+    validateRestaurantOwnership(item.getRestaurant(), authenticatedEmail);
+
+    String previousKey = item.getImageKey();
+    if (previousKey != null && !previousKey.isBlank()) {
+      item.setImageKey(null);
+      menuItemRepository.save(item);
+      storageService.delete(previousKey);
+    }
   }
 
   private void validateRestaurantOwnership(Restaurant restaurant, String authenticatedEmail) {
-    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
-      return; // Permite chamadas internas ou testes que não passam email
-    }
-
-    User owner = restaurant.getOwner();
-    boolean isOwner = owner != null && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
-
     org.springframework.security.core.Authentication auth =
         org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
     boolean isAdmin = auth != null && auth.getAuthorities().stream()
         .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    if (isAdmin) {
+      return;
+    }
 
-    if (!isOwner && !isAdmin) {
+    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Você não possui permissão para modificar o cardápio deste restaurante."
+      );
+    }
+
+    User owner = restaurant.getOwner();
+    boolean isOwner = owner != null
+        && owner.getEmail() != null
+        && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    if (!isOwner) {
       throw new org.springframework.security.access.AccessDeniedException(
           "Você não possui permissão para modificar o cardápio deste restaurante."
       );
@@ -183,6 +235,10 @@ public class MenuService {
         }).toList()
         : List.of();
 
+    String imageUrl = storageService != null
+        ? storageService.generatePresignedUrl(item.getImageKey())
+        : null;
+
     return new MenuItemResponseDTO(
         item.getId(),
         item.getRestaurant().getId(),
@@ -191,7 +247,8 @@ public class MenuService {
         item.getBasePrice(),
         item.getAvailable(),
         sizeDTOs,
-        groupDTOs
+        groupDTOs,
+        imageUrl
     );
   }
 }

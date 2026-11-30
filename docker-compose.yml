@@ -1,21 +1,24 @@
 services:
   nginx:
-    image: nginx:1.27-alpine
+    image: docker.io/library/nginx:1.27-alpine
     container_name: foodrush-nginx
     restart: unless-stopped
     ports:
-      - "${NGINX_PORT:-80}:80"
+      - "${NGINX_PORT:-8081}:80"
     volumes:
-      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro,z
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - grafana
       - prometheus
       - rabbitmq
+      - rustfs
+    networks:
+      - foodrush_net
 
   postgres:
-    image: postgres:17-alpine
+    image: docker.io/library/postgres:17-alpine
     container_name: foodrush-postgres
     restart: unless-stopped
     environment:
@@ -31,9 +34,11 @@ services:
       interval: 5s
       timeout: 5s
       retries: 5
+    networks:
+      - foodrush_net
 
   redis:
-    image: redis:7-alpine
+    image: docker.io/library/redis:7-alpine
     container_name: foodrush-redis
     restart: unless-stopped
     ports:
@@ -43,9 +48,11 @@ services:
       interval: 5s
       timeout: 3s
       retries: 5
+    networks:
+      - foodrush_net
 
   rabbitmq:
-    image: rabbitmq:4-management-alpine
+    image: docker.io/library/rabbitmq:4-management-alpine
     container_name: foodrush-rabbitmq
     restart: unless-stopped
     environment:
@@ -58,38 +65,67 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - foodrush_net
 
   prometheus:
-    image: prom/prometheus:latest
+    image: docker.io/prom/prometheus:latest
     container_name: foodrush-prometheus
     restart: unless-stopped
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--web.external-url=http://localhost/prometheus/"
+      - "--web.external-url=http://localhost:${NGINX_PORT:-8081}/prometheus/"
       - "--web.route-prefix=/"
     volumes:
-      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - ./docker/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
       - prometheus_data:/prometheus
     extra_hosts:
       - "host.docker.internal:host-gateway"
+    networks:
+      - foodrush_net
 
   grafana:
-    image: grafana/grafana:latest
+    image: docker.io/grafana/grafana:latest
     container_name: foodrush-grafana
     restart: unless-stopped
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
-      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s:%(http_port)s/grafana/
+      - GF_SERVER_ROOT_URL=%(protocol)s://%(domain)s:${NGINX_PORT:-8081}/grafana/
       - GF_SERVER_SERVE_FROM_SUB_PATH=true
     volumes:
-      - ./docker/grafana/provisioning:/etc/grafana/provisioning
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro,z
       - grafana_data:/var/lib/grafana
     depends_on:
       - prometheus
+    networks:
+      - foodrush_net
+
+  rustfs:
+    image: docker.io/rustfs/rustfs:latest
+    container_name: foodrush-rustfs
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${AWS_ACCESS_KEY_ID:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${AWS_SECRET_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_ADDRESS: ":9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: ":9001"
+      RUSTFS_VOLUMES: "/data"
+    ports:
+      - "127.0.0.1:${RUSTFS_PORT:-9000}:9000"
+    volumes:
+      - rustfs_data:/data
+    networks:
+      - foodrush_net
+
+networks:
+  foodrush_net:
+    driver: bridge
 
 volumes:
   postgres_data:
   prometheus_data:
   grafana_data:
+  rustfs_data:

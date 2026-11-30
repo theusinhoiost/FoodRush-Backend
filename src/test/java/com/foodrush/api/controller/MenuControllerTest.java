@@ -36,7 +36,7 @@ class MenuControllerTest {
     UUID restaurantId = UUID.randomUUID();
     MenuItemResponseDTO item = new MenuItemResponseDTO(
         UUID.randomUUID(), restaurantId, "Burger", "Delicious", new BigDecimal("25.00"),
-        true, List.of(), List.of()
+        true, List.of(), List.of(), null
     );
 
     when(menuService.findMenuByRestaurant(restaurantId)).thenReturn(List.of(item));
@@ -58,7 +58,7 @@ class MenuControllerTest {
 
     MenuItemResponseDTO created = new MenuItemResponseDTO(
         UUID.randomUUID(), restaurantId, "Pizza", "Massa artesanal", new BigDecimal("45.00"),
-        true, List.of(), List.of()
+        true, List.of(), List.of(), null
     );
 
     when(menuService.create(eq(restaurantId), any(MenuItemRequestDTO.class), any())).thenReturn(created);

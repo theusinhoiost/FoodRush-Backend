@@ -199,6 +199,8 @@ public class SecurityConfig {
           .hasAnyRole("RESTAURANT", "ADMIN")
           .requestMatchers(
             HttpMethod.DELETE,
+            "/restaurants/**",
+            "/api/v1/restaurants/**",
             "/menu-items/**",
             "/api/v1/menu-items/**"
           )

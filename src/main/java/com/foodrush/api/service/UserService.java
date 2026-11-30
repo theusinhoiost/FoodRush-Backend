@@ -16,22 +16,28 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 @Service
 public class UserService {
 
+  private static final String STORAGE_FOLDER = "users";
+
   private final UserRepository userRepository;
   private final PasswordEncoder passwordEncoder;
   private final GeocodingService geocodingService;
+  private final StorageService storageService;
 
   public UserService(
     UserRepository userRepository,
     PasswordEncoder passwordEncoder,
-    GeocodingService geocodingService
+    GeocodingService geocodingService,
+    StorageService storageService
   ) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.geocodingService = geocodingService;
+    this.storageService = storageService;
   }
 
   @CacheEvict(value = "users", allEntries = true)
@@ -72,7 +78,7 @@ public class UserService {
       .build();
 
     User savedUser = userRepository.save(user);
-    return UserResponseDTO.fromEntity(savedUser);
+    return toDTO(savedUser);
   }
 
   @Cacheable(value = "users")
@@ -81,7 +87,7 @@ public class UserService {
     return userRepository
       .findAll()
       .stream()
-      .map(UserResponseDTO::fromEntity)
+      .map(this::toDTO)
       .collect(Collectors.toList());
   }
 
@@ -91,7 +97,15 @@ public class UserService {
     User user = userRepository
       .findById(id)
       .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
-    return UserResponseDTO.fromEntity(user);
+    return toDTO(user);
+  }
+
+  @Transactional(readOnly = true)
+  public UserResponseDTO findByEmail(String email) {
+    User user = userRepository
+      .findByEmail(email)
+      .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
+    return toDTO(user);
   }
 
   @CacheEvict(value = "users", allEntries = true)
@@ -103,7 +117,7 @@ public class UserService {
 
     user.setActive(!user.getActive());
     User updatedUser = userRepository.save(user);
-    return UserResponseDTO.fromEntity(updatedUser);
+    return toDTO(updatedUser);
   }
 
   @CacheEvict(value = "users", allEntries = true)
@@ -163,7 +177,7 @@ public class UserService {
     }
 
     User updatedUser = userRepository.save(user);
-    return UserResponseDTO.fromEntity(updatedUser);
+    return toDTO(updatedUser);
   }
 
   @CacheEvict(value = "users", allEntries = true)
@@ -206,7 +220,49 @@ public class UserService {
     }
 
     User updatedUser = userRepository.save(user);
-    return UserResponseDTO.fromEntity(updatedUser);
+    return toDTO(updatedUser);
+  }
+
+  @CacheEvict(value = "users", allEntries = true)
+  @Transactional
+  public UserResponseDTO uploadImageByEmail(String email, MultipartFile file) {
+    User user = userRepository
+      .findByEmail(email)
+      .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
+
+    String previousKey = user.getImageKey();
+    String newKey = storageService.uploadImage(STORAGE_FOLDER, user.getId(), file);
+
+    user.setImageKey(newKey);
+    User updatedUser = userRepository.save(user);
+
+    if (previousKey != null && !previousKey.isBlank()) {
+      storageService.delete(previousKey);
+    }
+
+    return toDTO(updatedUser);
+  }
+
+  @CacheEvict(value = "users", allEntries = true)
+  @Transactional
+  public void deleteImageByEmail(String email) {
+    User user = userRepository
+      .findByEmail(email)
+      .orElseThrow(() -> new BusinessException("Usuário não encontrado."));
+
+    String previousKey = user.getImageKey();
+    if (previousKey != null && !previousKey.isBlank()) {
+      user.setImageKey(null);
+      userRepository.save(user);
+      storageService.delete(previousKey);
+    }
+  }
+
+  private UserResponseDTO toDTO(User user) {
+    String imageUrl = storageService != null
+      ? storageService.generatePresignedUrl(user.getImageKey())
+      : null;
+    return UserResponseDTO.fromEntity(user, imageUrl);
   }
 
   private RoleType parseRole(String roleStr) {

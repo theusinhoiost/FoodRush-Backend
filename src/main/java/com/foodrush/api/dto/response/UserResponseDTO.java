@@ -39,9 +39,19 @@ public record UserResponseDTO(
     description = "Timestamp when the user account was created",
     example = "2026-10-27T15:00:00Z"
   )
-  OffsetDateTime createdAt
+  OffsetDateTime createdAt,
+
+  @Schema(
+    description = "Temporary presigned URL for the user's profile avatar image",
+    example = "https://storage.railway.app/bucket/users/11111111-1111-1111-1111-111111111111/avatar.webp"
+  )
+  String imageUrl
 ) implements Serializable {
   public static UserResponseDTO fromEntity(User user) {
+    return fromEntity(user, null);
+  }
+
+  public static UserResponseDTO fromEntity(User user, String imageUrl) {
     return new UserResponseDTO(
       user.getId(),
       user.getName(),
@@ -51,7 +61,8 @@ public record UserResponseDTO(
       user.getRole().name(),
       user.getActive(),
       AddressResponseDTO.fromEntity(user.getAddress()),
-      user.getCreatedAt()
+      user.getCreatedAt(),
+      imageUrl
     );
   }
 }

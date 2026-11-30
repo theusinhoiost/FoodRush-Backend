@@ -155,6 +155,24 @@ class MenuServiceTest {
   }
 
   @Test
+  @DisplayName("Deve negar acesso (fail-closed) quando o email autenticado for nulo ou vazio")
+  void shouldThrowAccessDeniedWhenAuthenticatedEmailIsBlank() {
+    UUID itemId = UUID.randomUUID();
+    MenuItem item = MenuItem.builder()
+        .id(itemId)
+        .restaurant(restaurant)
+        .name("Fritas")
+        .available(true)
+        .build();
+
+    when(menuItemRepository.findById(itemId)).thenReturn(Optional.of(item));
+
+    assertThatThrownBy(() -> menuService.toggleAvailability(itemId, null))
+        .isInstanceOf(org.springframework.security.access.AccessDeniedException.class)
+        .hasMessageContaining("não possui permissão");
+  }
+
+  @Test
   @DisplayName("Deve lançar exceção ao buscar restaurante inexistente")
   void shouldThrowWhenRestaurantNotFound() {
     when(restaurantRepository.existsById(restaurantId)).thenReturn(false);
