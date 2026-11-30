@@ -108,4 +108,16 @@ class S3StorageServiceTest {
 
     verify(s3Client).deleteObject(any(DeleteObjectRequest.class));
   }
+
+  @Test
+  @DisplayName("Deve retornar URL externa mockada diretamente sem assinar no S3 e ignorar deleção no S3")
+  void shouldPassThroughExternalMockUrls() {
+    String mockUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd";
+
+    assertThat(storageService.generatePresignedUrl(mockUrl)).isEqualTo(mockUrl);
+    verify(s3Presigner, never()).presignGetObject(any(GetObjectPresignRequest.class));
+
+    storageService.delete(mockUrl);
+    verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
+  }
 }

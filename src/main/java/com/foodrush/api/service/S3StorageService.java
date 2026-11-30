@@ -56,7 +56,7 @@ public class S3StorageService implements StorageService {
 
   @Override
   public void delete(String key) {
-    if (key == null || key.isBlank()) {
+    if (key == null || key.isBlank() || isExternalUrl(key)) {
       return;
     }
 
@@ -77,6 +77,9 @@ public class S3StorageService implements StorageService {
   public String generatePresignedUrl(String key) {
     if (key == null || key.isBlank()) {
       return null;
+    }
+    if (isExternalUrl(key)) {
+      return key;
     }
 
     try {
@@ -120,5 +123,9 @@ public class S3StorageService implements StorageService {
     s3Client.createBucket(CreateBucketRequest.builder().bucket(properties.bucket()).build());
     bucketVerified = true;
     log.info("Auto-created local S3 bucket '{}'", properties.bucket());
+  }
+
+  private boolean isExternalUrl(String key) {
+    return key.startsWith("http://") || key.startsWith("https://");
   }
 }

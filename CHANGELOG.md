@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Exposed temporary presigned GET URLs (`imageUrl`) on `RestaurantResponseDTO`, `MenuItemResponseDTO`, and `UserResponseDTO`, with automatic cleanup of replaced/deleted images.
   - Added RFC 7807 `ProblemDetail` handlers for `MaxUploadSizeExceededException` (413) and `MissingServletRequestPartException` (400) in `GlobalExceptionHandler`.
   - Added local **RustFS** (`docker.io/rustfs/rustfs:latest`) to `docker-compose.yml` bound strictly to `127.0.0.1:9000`, with Console proxied via Nginx at `/storage/` and optional `STORAGE_AUTO_CREATE_BUCKET=true` for offline local testing alongside production Railway Storage Bucket support.
+  - Added Flyway migration `V9__seed_mock_images.sql` populating default mock avatar, restaurant, and dish images for all seeded test accounts and catalog items, with direct URL passthrough in `StorageService` until replaced by real bucket uploads.
 
 ### Fixed
 - **Mandatory Complement Groups Validation (`service/OrderService`):**

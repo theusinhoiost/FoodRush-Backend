@@ -24,6 +24,9 @@ public class NoOpStorageService implements StorageService {
 
   @Override
   public String generatePresignedUrl(String key) {
+    if (key != null && (key.startsWith("http://") || key.startsWith("https://"))) {
+      return key;
+    }
     return null;
   }
 }
