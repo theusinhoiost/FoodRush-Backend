@@ -100,7 +100,8 @@ public class DeliveryCalculationService {
         })
         .map(r -> RestaurantResponseDTO.fromEntity(
             r,
-            storageService != null ? storageService.generatePresignedUrl(r.getImageKey()) : null
+            storageService != null ? storageService.generatePresignedUrl(r.getImageKey()) : null,
+            storageService != null ? storageService.generatePresignedUrl(r.getBannerKey()) : null
         ))
         .toList();
   }

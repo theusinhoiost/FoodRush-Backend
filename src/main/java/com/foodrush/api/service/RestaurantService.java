@@ -25,6 +25,7 @@ import org.springframework.web.multipart.MultipartFile;
 public class RestaurantService {
 
   private static final String STORAGE_FOLDER = "restaurants";
+  private static final String BANNER_STORAGE_FOLDER = "restaurant-banners";
 
   private final RestaurantRepository restaurantRepository;
   private final UserRepository userRepository;
@@ -306,23 +307,76 @@ public class RestaurantService {
     }
   }
 
+  @CacheEvict(value = "restaurants", allEntries = true)
+  @Transactional
+  public RestaurantResponseDTO uploadBanner(
+    UUID id,
+    MultipartFile file,
+    String authenticatedEmail
+  ) {
+    Restaurant restaurant = restaurantRepository
+      .findById(id)
+      .orElseThrow(() -> new BusinessException("Restaurante não encontrado."));
+
+    validateRestaurantOwnership(restaurant, authenticatedEmail);
+
+    String previousKey = restaurant.getBannerKey();
+    String newKey = storageService.uploadImage(BANNER_STORAGE_FOLDER, restaurant.getId(), file);
+
+    restaurant.setBannerKey(newKey);
+    Restaurant updatedRestaurant = restaurantRepository.save(restaurant);
+
+    if (previousKey != null && !previousKey.isBlank()) {
+      storageService.delete(previousKey);
+    }
+
+    return toDTO(updatedRestaurant);
+  }
+
+  @CacheEvict(value = "restaurants", allEntries = true)
+  @Transactional
+  public void deleteBanner(UUID id, String authenticatedEmail) {
+    Restaurant restaurant = restaurantRepository
+      .findById(id)
+      .orElseThrow(() -> new BusinessException("Restaurante não encontrado."));
+
+    validateRestaurantOwnership(restaurant, authenticatedEmail);
+
+    String previousKey = restaurant.getBannerKey();
+    if (previousKey != null && !previousKey.isBlank()) {
+      restaurant.setBannerKey(null);
+      restaurantRepository.save(restaurant);
+      storageService.delete(previousKey);
+    }
+  }
+
   private RestaurantResponseDTO toDTO(Restaurant restaurant) {
     String imageUrl = storageService != null
       ? storageService.generatePresignedUrl(restaurant.getImageKey())
       : null;
-    return RestaurantResponseDTO.fromEntity(restaurant, imageUrl);
+    String bannerUrl = storageService != null
+      ? storageService.generatePresignedUrl(restaurant.getBannerKey())
+      : null;
+    return RestaurantResponseDTO.fromEntity(restaurant, imageUrl, bannerUrl);
   }
 
   private void validateRestaurantOwnership(Restaurant restaurant, String authenticatedEmail) {
-    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+    if (isAdmin()) {
       return;
     }
 
-    User owner = restaurant.getOwner();
-    boolean isOwner = owner != null && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
-    boolean isAdmin = isAdmin();
+    if (authenticatedEmail == null || authenticatedEmail.isBlank()) {
+      throw new AccessDeniedException(
+        "Você não possui permissão para modificar as informações deste restaurante."
+      );
+    }
 
-    if (!isOwner && !isAdmin) {
+    User owner = restaurant.getOwner();
+    boolean isOwner = owner != null
+        && owner.getEmail() != null
+        && owner.getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    if (!isOwner) {
       throw new AccessDeniedException(
         "Você não possui permissão para modificar as informações deste restaurante."
       );

@@ -19,8 +19,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Exposed temporary presigned GET URLs (`imageUrl`) on `RestaurantResponseDTO`, `MenuItemResponseDTO`, and `UserResponseDTO`, with automatic cleanup of replaced/deleted images.
   - Added RFC 7807 `ProblemDetail` handlers for `MaxUploadSizeExceededException` (413) and `MissingServletRequestPartException` (400) in `GlobalExceptionHandler`.
   - Added local **RustFS** (`docker.io/rustfs/rustfs:latest`) to `docker-compose.yml` bound strictly to `127.0.0.1:9000`, with Console proxied via Nginx at `/storage/` and optional `STORAGE_AUTO_CREATE_BUCKET=true` for offline local testing alongside production Railway Storage Bucket support.
+  - Added Flyway migration `V9__seed_mock_images.sql` populating default mock avatar, restaurant, and dish images for all seeded test accounts and catalog items, with direct URL passthrough in `StorageService` until replaced by real bucket uploads.
+  - Added Flyway migration `V10__add_banner_key_to_restaurants.sql` introducing `banner_key` / `bannerUrl` for restaurant cover/background images (with seeded mock banners) and REST endpoints `PATCH /api/v1/restaurants/{id}/banner` & `DELETE /api/v1/restaurants/{id}/banner`.
+
+### Security
+- **Image Upload & Storage Hardening (`util/ImageValidationUtil`, `service/MenuService`, `service/RestaurantService`, `docker/nginx/nginx.conf`):**
+  - Re-encoded uploaded JPEG and PNG images via `ImageIO` (with pre-decode pixel dimension bounds of `4096x4096` / 16 MP to prevent decompression bombs), stripping EXIF/metadata and neutralizing polyglot payloads and corrupt header-only files.
+  - Added strict WebP RIFF container validation in `ImageValidationUtil`, rejecting trailing polyglot bytes, unknown chunks, and oversized dimensions while stripping `EXIF` and `XMP ` metadata chunks and clearing `VP8X` metadata flags.
+  - Enforced fail-closed restaurant ownership validation in `MenuService` and `RestaurantService` so null or blank `authenticatedEmail` values throw `AccessDeniedException` unless the caller holds `ROLE_ADMIN`.
+  - Restricted Nginx `/storage/` and `/storage` routes (local RustFS Console) to loopback and private network ranges (`127.0.0.1`, `::1`, RFC 1918) with `deny all`.
 
 ### Fixed
+- **Podman & Rootless Compose Compatibility (`docker-compose.yml`, `Dockerfile`, `docker/nginx/nginx.conf`, `.env.example`):**
+  - Replaced short image names with fully-qualified `docker.io` registry paths across all `docker-compose.yml` services (`nginx`, `postgres`, `redis`, `rabbitmq`, `prometheus`, `grafana`, `rustfs`) and `Dockerfile` base images (`eclipse-temurin`) to satisfy Podman short-name resolution enforcement.
+  - Updated default `NGINX_PORT` from `80` to `8081` (unprivileged port `>= 1024`) for out-of-the-box rootless Podman support, and propagated `${NGINX_PORT:-8081}` to Prometheus `--web.external-url` and Grafana `GF_SERVER_ROOT_URL`.
+  - Added `:ro,z` bind mount options for SELinux compatibility and defined an explicit `foodrush_net` bridge network for consistent inter-container DNS resolution under Podman and Docker.
+  - Added `absolute_redirect off;` to `docker/nginx/nginx.conf` so relative redirects (e.g., `/rabbitmq` -> `/rabbitmq/`, `/storage` -> `/storage/`) preserve custom host ports.
+
 - **Mandatory Complement Groups Validation (`service/OrderService`):**
   - Added strict validation in `OrderService.create()` verifying that mandatory complement groups (`required = true` or `minQuantity > 0`) have sufficient selections before placing an order.
   - Enforced `maxQuantity` upper limits per complement group to prevent exceeding maximum allowed add-ons.

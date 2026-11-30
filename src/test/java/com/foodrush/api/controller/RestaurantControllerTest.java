@@ -25,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.mock.web.MockMultipartFile;
 
 @ExtendWith(MockitoExtension.class)
 class RestaurantControllerTest {
@@ -46,7 +47,7 @@ class RestaurantControllerTest {
     return new RestaurantResponseDTO(
         id, UUID.randomUUID(), "Burger King", "48555407000133",
         new BigDecimal("5.00"), new BigDecimal("-23.550520"), new BigDecimal("-46.633309"),
-        addressDTO, false, new BigDecimal("10.00"), false, null, null
+        addressDTO, false, new BigDecimal("10.00"), false, null, null, null
     );
   }
 
@@ -136,5 +137,34 @@ class RestaurantControllerTest {
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(response.getBody()).hasSize(1);
     verify(restaurantService).findAll();
+  }
+
+  @Test
+  @DisplayName("PATCH /restaurants/{id}/banner deve repassar arquivo e email do Principal e retornar 200 OK")
+  void shouldUploadBannerPassingPrincipalEmail() {
+    UUID restaurantId = UUID.randomUUID();
+    MockMultipartFile file = new MockMultipartFile("file", "banner.jpg", "image/jpeg", new byte[] { 1, 2, 3 });
+    RestaurantResponseDTO responseDTO = createSampleResponse(restaurantId);
+
+    Principal principal = () -> "dono@foodrush.com";
+    when(restaurantService.uploadBanner(eq(restaurantId), eq(file), eq("dono@foodrush.com"))).thenReturn(responseDTO);
+
+    ResponseEntity<RestaurantResponseDTO> response = restaurantController.uploadBanner(restaurantId, file, principal);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    assertThat(response.getBody()).isEqualTo(responseDTO);
+    verify(restaurantService).uploadBanner(restaurantId, file, "dono@foodrush.com");
+  }
+
+  @Test
+  @DisplayName("DELETE /restaurants/{id}/banner deve remover o banner e retornar 204 No Content")
+  void shouldDeleteBannerPassingPrincipalEmail() {
+    UUID restaurantId = UUID.randomUUID();
+    Principal principal = () -> "dono@foodrush.com";
+
+    ResponseEntity<Void> response = restaurantController.deleteBanner(restaurantId, principal);
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.NO_CONTENT);
+    verify(restaurantService).deleteBanner(restaurantId, "dono@foodrush.com");
   }
 }

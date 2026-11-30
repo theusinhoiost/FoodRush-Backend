@@ -157,6 +157,28 @@ class RestaurantServiceTest {
     }
 
     @Test
+    @DisplayName("Deve negar acesso (fail-closed) quando o email autenticado for nulo ou vazio")
+    void shouldThrowAccessDeniedWhenAuthenticatedEmailIsNull() {
+        UUID restaurantId = UUID.randomUUID();
+        User owner = new User();
+        owner.setId(UUID.randomUUID());
+        owner.setEmail("dono@restaurante.com");
+
+        Restaurant restaurant = new Restaurant();
+        restaurant.setId(restaurantId);
+        restaurant.setOwner(owner);
+        restaurant.setIsOpen(false);
+
+        when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
+
+        assertThatThrownBy(() -> restaurantService.toggleOpenStatus(restaurantId, null))
+                .isInstanceOf(AccessDeniedException.class)
+                .hasMessageContaining("não possui permissão");
+
+        verify(restaurantRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Deve permitir alternar status se o usuário for ADMIN mesmo não sendo o dono")
     void shouldToggleOpenStatusWhenAdmin() {
         UUID restaurantId = UUID.randomUUID();

@@ -9,8 +9,11 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.foodrush.api.config.StorageProperties;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -57,10 +60,11 @@ class S3StorageServiceTest {
 
   @Test
   @DisplayName("Deve fazer upload de imagem válida e retornar a key gerada")
-  void shouldUploadValidImageAndReturnKey() {
+  void shouldUploadValidImageAndReturnKey() throws Exception {
     UUID ownerId = UUID.randomUUID();
-    byte[] pngBytes = new byte[] { (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x01 };
-    MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", pngBytes);
+    ByteArrayOutputStream baos = new ByteArrayOutputStream();
+    ImageIO.write(new BufferedImage(8, 8, BufferedImage.TYPE_INT_ARGB), "png", baos);
+    MockMultipartFile file = new MockMultipartFile("file", "logo.png", "image/png", baos.toByteArray());
 
     when(s3Client.putObject(any(PutObjectRequest.class), any(RequestBody.class)))
         .thenReturn(PutObjectResponse.builder().build());
@@ -107,5 +111,17 @@ class S3StorageServiceTest {
     storageService.delete("users/123/old.jpg");
 
     verify(s3Client).deleteObject(any(DeleteObjectRequest.class));
+  }
+
+  @Test
+  @DisplayName("Deve retornar URL externa mockada diretamente sem assinar no S3 e ignorar deleção no S3")
+  void shouldPassThroughExternalMockUrls() {
+    String mockUrl = "https://images.unsplash.com/photo-1568901346375-23c9450c58cd";
+
+    assertThat(storageService.generatePresignedUrl(mockUrl)).isEqualTo(mockUrl);
+    verify(s3Presigner, never()).presignGetObject(any(GetObjectPresignRequest.class));
+
+    storageService.delete(mockUrl);
+    verify(s3Client, never()).deleteObject(any(DeleteObjectRequest.class));
   }
 }
