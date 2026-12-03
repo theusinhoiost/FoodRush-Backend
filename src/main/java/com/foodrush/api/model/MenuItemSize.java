@@ -30,6 +30,12 @@ public class MenuItemSize {
   @Column(name = "stock_quantity", nullable = false)
   private Integer stockQuantity = 0;
 
+  @Column(name = "initial_stock", nullable = false)
+  private Integer initialStock = 0;
+
+  @Column(name = "low_stock_alert_percent", nullable = false)
+  private Integer lowStockAlertPercent = 20;
+
   @Version
   @Column(name = "version", nullable = false)
   private Long version;
@@ -46,6 +52,8 @@ public class MenuItemSize {
     String name,
     BigDecimal price,
     Integer stockQuantity,
+    Integer initialStock,
+    Integer lowStockAlertPercent,
     Long version,
     Boolean available
   ) {
@@ -54,8 +62,29 @@ public class MenuItemSize {
     this.name = name;
     this.price = price;
     this.stockQuantity = stockQuantity != null ? stockQuantity : 0;
+    this.initialStock = initialStock != null && initialStock > 0
+        ? initialStock
+        : Math.max(this.stockQuantity, 1);
+    this.lowStockAlertPercent = lowStockAlertPercent != null ? lowStockAlertPercent : 20;
     this.version = version;
     this.available = available != null ? available : true;
+  }
+
+  public int getStockPercent() {
+    int ref = (this.initialStock != null && this.initialStock > 0)
+        ? this.initialStock
+        : Math.max(this.stockQuantity != null ? this.stockQuantity : 0, 1);
+    int qty = this.stockQuantity != null ? Math.max(this.stockQuantity, 0) : 0;
+    return (int) Math.min(100, Math.round((qty * 100.0) / ref));
+  }
+
+  public boolean isLowStock() {
+    int qty = this.stockQuantity != null ? this.stockQuantity : 0;
+    if (qty <= 0) {
+      return true;
+    }
+    int threshold = this.lowStockAlertPercent != null ? this.lowStockAlertPercent : 20;
+    return getStockPercent() <= threshold;
   }
 
   public static class MenuItemSizeBuilder {

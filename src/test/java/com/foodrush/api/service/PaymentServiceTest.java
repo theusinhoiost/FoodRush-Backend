@@ -7,7 +7,10 @@ import static org.mockito.Mockito.*;
 
 import com.foodrush.api.dto.request.CardPaymentRequestDTO;
 import com.foodrush.api.dto.request.MercadoPagoWebhookRequestDTO;
+import com.foodrush.api.dto.request.MpConnectCallbackRequestDTO;
+import com.foodrush.api.dto.response.MercadoPagoOAuthTokenResponseDTO;
 import com.foodrush.api.dto.response.PaymentResponseDTO;
+import com.foodrush.api.dto.response.RestaurantResponseDTO;
 import com.foodrush.api.enums.OrderStatus;
 import com.foodrush.api.enums.PaymentMethod;
 import com.foodrush.api.enums.PaymentStatus;
@@ -36,6 +39,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class PaymentServiceTest {
@@ -54,6 +58,12 @@ class PaymentServiceTest {
 
   @Mock
   private PaymentClient paymentClient;
+
+  @Mock
+  private MercadoPagoOAuthClient mercadoPagoOAuthClient;
+
+  @Mock
+  private StorageService storageService;
 
   @InjectMocks
   private PaymentService paymentService;
@@ -381,5 +391,134 @@ class PaymentServiceTest {
     assertThat(response.qrCode()).isEqualTo("retry-pix-qr");
     verify(paymentClient, times(1)).create(any(PaymentCreateRequest.class), any());
     verify(paymentClient, times(1)).create(any(PaymentCreateRequest.class));
+  }
+
+  @Test
+  @DisplayName("Should generate Mercado Pago OAuth authorize URL with encoded redirect URI")
+  void shouldGenerateMpConnectAuthorizeUrl() {
+    ReflectionTestUtils.setField(paymentService, "clientId", "1234567890");
+    ReflectionTestUtils.setField(paymentService, "redirectUri", "https://food-rush-web.vercel.app/profile");
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+    String url = paymentService.getMpConnectAuthorizeUrl(restaurant.getId(), restaurantOwner.getEmail());
+
+    assertThat(url).contains("https://auth.mercadopago.com/authorization");
+    assertThat(url).contains("client_id=1234567890");
+    assertThat(url).contains("state=" + restaurant.getId());
+    assertThat(url).contains("redirect_uri=https%3A%2F%2Ffood-rush-web.vercel.app%2Fprofile");
+  }
+
+  @Test
+  @DisplayName("Should throw BusinessException when Client ID is missing on authorize URL generation")
+  void shouldThrowWhenClientIdIsMissing() {
+    ReflectionTestUtils.setField(paymentService, "clientId", "");
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+    assertThatThrownBy(() -> paymentService.getMpConnectAuthorizeUrl(restaurant.getId(), restaurantOwner.getEmail()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("MERCADOPAGO_CLIENT_ID");
+  }
+
+  @Test
+  @DisplayName("Should exchange OAuth code and persist seller tokens and collector ID on restaurant")
+  void shouldConnectMpAccountUsingOAuthCode() {
+    ReflectionTestUtils.setField(paymentService, "redirectUri", "https://food-rush-web.vercel.app/profile");
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+    MercadoPagoOAuthTokenResponseDTO oauthResponse = new MercadoPagoOAuthTokenResponseDTO(
+        "APP_USR-seller-access-token",
+        "bearer",
+        15552000L,
+        "offline_access read write",
+        987654321L,
+        "TG-seller-refresh-token",
+        "APP_USR-seller-public-key",
+        true
+    );
+    when(mercadoPagoOAuthClient.exchangeAuthorizationCode("TG-auth-code-123", "https://food-rush-web.vercel.app/profile"))
+        .thenReturn(oauthResponse);
+    when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    MpConnectCallbackRequestDTO request = new MpConnectCallbackRequestDTO(restaurant.getId(), "TG-auth-code-123", null);
+    RestaurantResponseDTO result = paymentService.connectMpAccount(request, restaurantOwner.getEmail());
+
+    assertThat(result).isNotNull();
+    assertThat(restaurant.getMpConnected()).isTrue();
+    assertThat(restaurant.getMpAccessToken()).isEqualTo("APP_USR-seller-access-token");
+    assertThat(restaurant.getMpRefreshToken()).isEqualTo("TG-seller-refresh-token");
+    assertThat(restaurant.getMpCollectorId()).isEqualTo("987654321");
+    assertThat(restaurant.getMpConnectedAt()).isNotNull();
+    verify(restaurantRepository, times(1)).save(restaurant);
+  }
+
+  @Test
+  @DisplayName("Should throw BusinessException when neither OAuth code nor collectorId is provided")
+  void shouldThrowWhenConnectCallbackHasNoCodeOrCollectorId() {
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+    MpConnectCallbackRequestDTO request = new MpConnectCallbackRequestDTO(restaurant.getId(), "   ", null);
+
+    assertThatThrownBy(() -> paymentService.connectMpAccount(request, restaurantOwner.getEmail()))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Authorization code is required");
+  }
+
+  @Test
+  @DisplayName("Should query Mercado Pago webhook using seller access token for split payments")
+  void shouldQueryWebhookWithSellerTokenWhenRestaurantIsConnected() throws Exception {
+    String paymentIdStr = "777666555";
+    restaurant.setMpConnected(true);
+    restaurant.setMpAccessToken("APP_USR-seller-token");
+
+    Payment payment = Payment.builder()
+        .id(UUID.randomUUID())
+        .order(order)
+        .externalId(paymentIdStr)
+        .paymentMethod(PaymentMethod.PIX)
+        .status(PaymentStatus.PENDING)
+        .amount(order.getTotal())
+        .build();
+
+    when(paymentRepository.findByExternalIdWithOrder(paymentIdStr)).thenReturn(Optional.of(payment));
+
+    com.mercadopago.resources.payment.Payment mpPayment = mock(com.mercadopago.resources.payment.Payment.class);
+    when(mpPayment.getId()).thenReturn(777666555L);
+    when(mpPayment.getStatus()).thenReturn("approved");
+    when(paymentClient.get(eq(777666555L), any())).thenReturn(mpPayment);
+
+    boolean processed = paymentService.processWebhookNotification("payment", paymentIdStr, null);
+
+    assertThat(processed).isTrue();
+    assertThat(payment.getStatus()).isEqualTo(PaymentStatus.APPROVED);
+    verify(paymentClient, times(1)).get(eq(777666555L), any());
+    verify(orderService, times(1)).updateStatus(order.getId(), OrderStatus.PAID);
+  }
+
+  @Test
+  @DisplayName("Should automatically close restaurant and preserve image/banner URLs when disconnecting Mercado Pago account")
+  void shouldCloseRestaurantWhenDisconnectingMpAccount() {
+    restaurant.setIsOpen(true);
+    restaurant.setMpConnected(true);
+    restaurant.setMpCollectorId("123456");
+    restaurant.setMpAccessToken("APP_USR-seller-token");
+    restaurant.setMpRefreshToken("TG-refresh-token");
+    restaurant.setImageKey("restaurants/logo.webp");
+    restaurant.setBannerKey("restaurant-banners/banner.webp");
+
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+    when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(inv -> inv.getArgument(0));
+    when(storageService.generatePresignedUrl("restaurants/logo.webp")).thenReturn("https://cdn.example.com/logo.webp");
+    when(storageService.generatePresignedUrl("restaurant-banners/banner.webp")).thenReturn("https://cdn.example.com/banner.webp");
+
+    RestaurantResponseDTO response = paymentService.disconnectMpAccount(restaurant.getId(), restaurantOwner.getEmail());
+
+    assertThat(response.mpConnected()).isFalse();
+    assertThat(response.isOpen()).isFalse();
+    assertThat(response.imageUrl()).isEqualTo("https://cdn.example.com/logo.webp");
+    assertThat(response.bannerUrl()).isEqualTo("https://cdn.example.com/banner.webp");
+    assertThat(restaurant.getMpAccessToken()).isNull();
+    assertThat(restaurant.getMpRefreshToken()).isNull();
+    assertThat(restaurant.getMpCollectorId()).isNull();
+    verify(restaurantRepository, times(1)).save(restaurant);
   }
 }

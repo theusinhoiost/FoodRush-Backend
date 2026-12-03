@@ -16,7 +16,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
 
   List<Payment> findByOrderIdOrderByCreatedAtDesc(UUID orderId);
 
-  @Query("SELECT p FROM Payment p JOIN FETCH p.order o JOIN FETCH o.customer WHERE p.externalId = :externalId")
+  @Query("SELECT p FROM Payment p JOIN FETCH p.order o JOIN FETCH o.customer LEFT JOIN FETCH o.restaurant WHERE p.externalId = :externalId")
   Optional<Payment> findByExternalIdWithOrder(@Param("externalId") String externalId);
 
   Optional<Payment> findFirstByOrderIdOrderByCreatedAtDesc(UUID orderId);

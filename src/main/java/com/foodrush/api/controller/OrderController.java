@@ -1,5 +1,6 @@
 package com.foodrush.api.controller;
 
+import com.foodrush.api.dto.request.OrderCancelRequestDTO;
 import com.foodrush.api.dto.request.OrderCreateRequestDTO;
 import com.foodrush.api.dto.request.OrderStatusUpdateRequestDTO;
 import com.foodrush.api.dto.response.OrderResponseDTO;
@@ -15,12 +16,14 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -226,6 +229,26 @@ public class OrderController {
       @RequestBody @Valid OrderStatusUpdateRequestDTO dto
   ) {
     OrderResponseDTO response = orderService.updateStatus(id, dto.status());
+    return ResponseEntity.ok(response);
+  }
+
+  @PostMapping("/{id}/cancel")
+  @Operation(
+      summary = "Cancel order with automatic Mercado Pago refund",
+      description = "Allows customers to cancel within 5 minutes of ordering, or restaurant owners/admins to cancel with a mandatory reason. Automatically refunds approved Mercado Pago payments and restores item stock.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<OrderResponseDTO> cancelOrder(
+      @PathVariable UUID id,
+      @RequestBody(required = false) @Valid OrderCancelRequestDTO dto,
+      Principal principal,
+      Authentication authentication
+  ) {
+    boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
+        .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+    String email = principal != null ? principal.getName() : null;
+    String reason = dto != null ? dto.reason() : null;
+    OrderResponseDTO response = orderService.cancelOrder(id, reason, email, isAdmin);
     return ResponseEntity.ok(response);
   }
 }

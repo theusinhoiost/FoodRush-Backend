@@ -1,6 +1,7 @@
 package com.foodrush.api.model;
 
 import com.foodrush.api.enums.RoleType;
+import com.foodrush.api.security.EncryptedStringConverter;
 import jakarta.persistence.*;
 import java.time.OffsetDateTime;
 import java.util.UUID;
@@ -31,8 +32,12 @@ public class User {
   @Column(name = "phone", length = 20, nullable = false)
   private String phone;
 
-  @Column(name = "cpf", length = 11, unique = true)
+  @Convert(converter = EncryptedStringConverter.class)
+  @Column(name = "cpf", length = 255)
   private String cpf;
+
+  @Column(name = "cpf_hash", length = 64, unique = true)
+  private String cpfHash;
 
   @Enumerated(EnumType.STRING)
   @Column(name = "role", length = 20, nullable = false)
@@ -66,6 +71,7 @@ public class User {
     String password,
     String phone,
     String cpf,
+    String cpfHash,
     RoleType role,
     Boolean active,
     String imageKey,
@@ -78,6 +84,7 @@ public class User {
     this.password = password;
     this.phone = phone;
     this.cpf = cpf;
+    this.cpfHash = cpfHash;
     this.role = role;
     this.active = active != null ? active : true;
     this.imageKey = imageKey;

@@ -138,15 +138,17 @@ class PaymentControllerTest {
   }
 
   @Test
-  @DisplayName("GET /payments/config should return 200 OK with public key")
+  @DisplayName("GET /payments/config should return 200 OK with public key and allowQuickConnect flag")
   void shouldGetPaymentConfig() {
     when(paymentService.getPublicKey()).thenReturn("TEST-PUBLIC-KEY");
+    when(paymentService.isAllowQuickConnect()).thenReturn(false);
 
-    ResponseEntity<Map<String, String>> response = paymentController.getPaymentConfig();
+    ResponseEntity<Map<String, Object>> response = paymentController.getPaymentConfig();
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     assertThat(response.getBody()).isNotNull();
     assertThat(response.getBody().get("publicKey")).isEqualTo("TEST-PUBLIC-KEY");
+    assertThat(response.getBody().get("allowQuickConnect")).isEqualTo(false);
   }
 
   @Test

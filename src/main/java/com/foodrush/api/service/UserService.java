@@ -8,6 +8,7 @@ import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Address;
 import com.foodrush.api.model.User;
 import com.foodrush.api.repository.UserRepository;
+import com.foodrush.api.security.DataEncryptionService;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,17 +28,20 @@ public class UserService {
   private final PasswordEncoder passwordEncoder;
   private final GeocodingService geocodingService;
   private final StorageService storageService;
+  private final DataEncryptionService dataEncryptionService;
 
   public UserService(
     UserRepository userRepository,
     PasswordEncoder passwordEncoder,
     GeocodingService geocodingService,
-    StorageService storageService
+    StorageService storageService,
+    DataEncryptionService dataEncryptionService
   ) {
     this.userRepository = userRepository;
     this.passwordEncoder = passwordEncoder;
     this.geocodingService = geocodingService;
     this.storageService = storageService;
+    this.dataEncryptionService = dataEncryptionService;
   }
 
   @CacheEvict(value = "users", allEntries = true)
@@ -49,7 +53,9 @@ public class UserService {
     if (userRepository.existsByEmail(dto.email())) {
       throw new BusinessException("Já existe um usuário cadastrado com este e-mail.");
     }
-    if (dto.cpf() != null && userRepository.existsByCpf(dto.cpf())) {
+    String cleanCpf = normalizeCpf(dto.cpf());
+    String cpfHash = computeCpfHash(cleanCpf);
+    if (cleanCpf != null && cpfExists(cleanCpf, cpfHash)) {
       throw new BusinessException("Já existe um usuário cadastrado com este CPF.");
     }
 
@@ -71,7 +77,8 @@ public class UserService {
       .email(dto.email())
       .password(encodedPassword)
       .phone(dto.phone())
-      .cpf(dto.cpf())
+      .cpf(cleanCpf)
+      .cpfHash(cpfHash)
       .role(role)
       .active(true)
       .address(resolvedAddress)
@@ -145,10 +152,12 @@ public class UserService {
       );
     }
 
+    String cleanCpf = normalizeCpf(dto.cpf());
+    String cpfHash = computeCpfHash(cleanCpf);
     if (
-      dto.cpf() != null &&
-      !dto.cpf().equals(user.getCpf()) &&
-      userRepository.existsByCpf(dto.cpf())
+      cleanCpf != null &&
+      !cleanCpf.equals(normalizeCpf(user.getCpf())) &&
+      cpfExists(cleanCpf, cpfHash)
     ) {
       throw new BusinessException(
         "Já existe outro usuário cadastrado com este CPF."
@@ -169,7 +178,8 @@ public class UserService {
     user.setEmail(dto.email());
     user.setPassword(encodedPassword);
     user.setPhone(dto.phone());
-    user.setCpf(dto.cpf());
+    user.setCpf(cleanCpf);
+    user.setCpfHash(cpfHash);
     user.setRole(role);
 
     if (dto.address() != null) {
@@ -256,6 +266,28 @@ public class UserService {
       userRepository.save(user);
       storageService.delete(previousKey);
     }
+  }
+
+  private String normalizeCpf(String cpf) {
+    if (cpf == null || cpf.isBlank()) {
+      return null;
+    }
+    String digits = cpf.replaceAll("\\D", "");
+    return digits.isEmpty() ? null : digits;
+  }
+
+  private String computeCpfHash(String cleanCpf) {
+    if (cleanCpf == null || dataEncryptionService == null) {
+      return null;
+    }
+    return dataEncryptionService.hashCpf(cleanCpf);
+  }
+
+  private boolean cpfExists(String cleanCpf, String cpfHash) {
+    if (cpfHash != null && userRepository.existsByCpfHash(cpfHash)) {
+      return true;
+    }
+    return userRepository.existsByCpf(cleanCpf);
   }
 
   private UserResponseDTO toDTO(User user) {
