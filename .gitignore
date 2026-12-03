@@ -36,3 +36,6 @@ build/
 .env
 !.env.example
 
+### Personal Study Handbook ###
+GUIA_ARQUITETURA_E_FERRAMENTAS.*
+
