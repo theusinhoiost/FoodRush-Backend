@@ -55,7 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - **Seeded Restaurant Ownership, Mercado Pago Test State & Startup Cache Eviction (`db/migration/V16__reset_mock_accounts_and_restaurants.sql`, `security/SensitiveDataBackfillRunner`):**
-  - Added Flyway migration `V16` assigning dedicated owners to `FoodRush Burger Artesanal` (`restaurante@foodrush.com`, pre-connected with Mercado Pago test collector ID and open) and `Pizzaria Bella Napoli` (`pizzaria@foodrush.com`, disconnected and closed for OAuth flow testing).
+  - Added Flyway migration `V16` assigning dedicated owners to `FoodRush Burger Artesanal` (`restaurante@foodrush.com`, keeping mock images, pre-connected with Mercado Pago test collector ID, and open) and `Pizzaria Bella Napoli` (`pizzaria@foodrush.com`, clean state with no mock images/banner/avatar, disconnected, and closed for S3 bucket upload and OAuth flow testing).
   - Updated `SensitiveDataBackfillRunner` to automatically clear `restaurants`, `restaurant_menu`, and `users` Redis caches on startup so deploys never serve stale pre-migration payloads.
 
 - **Seeded Order Status Enum Spelling (`db/migration/V15__fix_seeded_canceled_order_status.sql`):**

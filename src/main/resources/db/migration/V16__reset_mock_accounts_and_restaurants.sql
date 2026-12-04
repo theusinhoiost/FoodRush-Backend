@@ -27,7 +27,8 @@ SET owner_id = '22222222-2222-2222-2222-222222222222',
 WHERE id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1';
 
 -- 3. Pizzaria Bella Napoli -> dedicated owner Marina (pizzaria@foodrush.com)
---    Starts disconnected from Mercado Pago and closed so OAuth connect flow can be tested.
+--    Starts clean (MP disconnected, closed, no mock images/banner/avatar) for testing
+--    both Mercado Pago OAuth connection and real S3/Railway Bucket image uploads.
 UPDATE restaurants
 SET owner_id = '55555555-5555-5555-5555-555555555555',
     mp_collector_id = NULL,
@@ -35,5 +36,15 @@ SET owner_id = '55555555-5555-5555-5555-555555555555',
     mp_refresh_token = NULL,
     mp_connected = FALSE,
     mp_connected_at = NULL,
-    is_open = FALSE
+    is_open = FALSE,
+    image_key = NULL,
+    banner_key = NULL
 WHERE id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2';
+
+UPDATE menu_items
+SET image_key = NULL
+WHERE restaurant_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2';
+
+UPDATE users
+SET image_key = NULL
+WHERE id = '55555555-5555-5555-5555-555555555555';
