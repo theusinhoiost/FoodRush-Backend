@@ -1,6 +1,6 @@
 package com.foodrush.api.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import com.foodrush.api.dto.request.PushSubscriptionRequestDTO;
 import com.foodrush.api.dto.response.NotificationEventDTO;
 import com.foodrush.api.model.PushSubscription;
