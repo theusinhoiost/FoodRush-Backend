@@ -1,59 +1,117 @@
 package com.foodrush.api.security;
 
-import com.foodrush.api.model.Restaurant;
-import com.foodrush.api.model.User;
-import com.foodrush.api.repository.RestaurantRepository;
-import com.foodrush.api.repository.UserRepository;
 import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * One-time transparent backfill that encrypts legacy plaintext CPF and Mercado Pago OAuth tokens
- * and populates missing cpf_hash blind indexes on application startup.
+ * Transparent startup backfill that encrypts legacy plaintext CPF and Mercado Pago OAuth tokens,
+ * populates missing cpf_hash blind indexes, and rotates rows encrypted with the JWT_SECRET fallback
+ * key to the dedicated DATA_ENCRYPTION_KEY.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SensitiveDataBackfillRunner implements ApplicationRunner {
 
-  private final UserRepository userRepository;
-  private final RestaurantRepository restaurantRepository;
+  private final JdbcTemplate jdbcTemplate;
   private final DataEncryptionService dataEncryptionService;
 
   @Override
   @Transactional
   public void run(ApplicationArguments args) {
-    int updatedUsers = 0;
-    List<User> users = userRepository.findAll();
-    for (User user : users) {
-      if (user.getCpf() != null && !user.getCpf().isBlank() && user.getCpfHash() == null) {
-        String cleanCpf = user.getCpf().replaceAll("\\D", "");
-        user.setCpf(cleanCpf);
-        user.setCpfHash(dataEncryptionService.hashCpf(cleanCpf));
-        userRepository.save(user);
-        updatedUsers++;
+    try {
+      int updatedUsers = backfillUsers();
+      int updatedRestaurants = backfillRestaurants();
+
+      if (updatedUsers > 0 || updatedRestaurants > 0) {
+        log.info("Sensitive data encryption backfill/rotation completed: {} user(s), {} restaurant(s) migrated.",
+            updatedUsers, updatedRestaurants);
+      }
+    } catch (Exception e) {
+      log.error("Sensitive data encryption backfill encountered an unexpected error; continuing startup.", e);
+    }
+  }
+
+  private int backfillUsers() {
+    int updated = 0;
+    List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+        "SELECT id, cpf, cpf_hash FROM users WHERE cpf IS NOT NULL AND cpf <> ''"
+    );
+
+    for (Map<String, Object> row : rows) {
+      Object id = row.get("id");
+      String rawCpf = (String) row.get("cpf");
+      String existingHash = (String) row.get("cpf_hash");
+
+      try {
+        boolean cpfNeedsReEncrypt = dataEncryptionService.needsReEncryption(rawCpf);
+        String plaintextCpf = dataEncryptionService.decrypt(rawCpf);
+        String cleanCpf = plaintextCpf.replaceAll("\\D", "");
+        String expectedHash = dataEncryptionService.hashCpf(cleanCpf);
+        boolean hashNeedsUpdate = expectedHash != null && !expectedHash.equals(existingHash);
+
+        if (cpfNeedsReEncrypt || hashNeedsUpdate) {
+          String encryptedCpf = dataEncryptionService.encrypt(cleanCpf);
+          jdbcTemplate.update(
+              "UPDATE users SET cpf = ?, cpf_hash = ? WHERE id = ?",
+              encryptedCpf,
+              expectedHash,
+              id
+          );
+          updated++;
+        }
+      } catch (Exception e) {
+        log.error("Failed to backfill/rotate encrypted CPF for user id={}: {}", id, e.getMessage());
       }
     }
+    return updated;
+  }
 
-    int updatedRestaurants = 0;
-    List<Restaurant> restaurants = restaurantRepository.findAll();
-    for (Restaurant restaurant : restaurants) {
-      boolean hasTokens = (restaurant.getMpAccessToken() != null && !restaurant.getMpAccessToken().isBlank())
-          || (restaurant.getMpRefreshToken() != null && !restaurant.getMpRefreshToken().isBlank());
-      if (hasTokens) {
-        restaurantRepository.save(restaurant);
-        updatedRestaurants++;
+  private int backfillRestaurants() {
+    int updated = 0;
+    List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+        "SELECT id, mp_access_token, mp_refresh_token FROM restaurants "
+            + "WHERE (mp_access_token IS NOT NULL AND mp_access_token <> '') "
+            + "OR (mp_refresh_token IS NOT NULL AND mp_refresh_token <> '')"
+    );
+
+    for (Map<String, Object> row : rows) {
+      Object id = row.get("id");
+      String rawAccess = (String) row.get("mp_access_token");
+      String rawRefresh = (String) row.get("mp_refresh_token");
+
+      try {
+        boolean accessNeedsReEncrypt = dataEncryptionService.needsReEncryption(rawAccess);
+        boolean refreshNeedsReEncrypt = dataEncryptionService.needsReEncryption(rawRefresh);
+
+        if (accessNeedsReEncrypt || refreshNeedsReEncrypt) {
+          String newAccess = accessNeedsReEncrypt
+              ? dataEncryptionService.encrypt(dataEncryptionService.decrypt(rawAccess))
+              : rawAccess;
+          String newRefresh = refreshNeedsReEncrypt
+              ? dataEncryptionService.encrypt(dataEncryptionService.decrypt(rawRefresh))
+              : rawRefresh;
+
+          jdbcTemplate.update(
+              "UPDATE restaurants SET mp_access_token = ?, mp_refresh_token = ? WHERE id = ?",
+              newAccess,
+              newRefresh,
+              id
+          );
+          updated++;
+        }
+      } catch (Exception e) {
+        log.error("Failed to backfill/rotate encrypted Mercado Pago tokens for restaurant id={}: {}",
+            id, e.getMessage());
       }
     }
-
-    if (updatedUsers > 0 || updatedRestaurants > 0) {
-      log.info("Sensitive data encryption backfill completed: {} user(s), {} restaurant(s) verified/migrated.",
-          updatedUsers, updatedRestaurants);
-    }
+    return updated;
   }
 }

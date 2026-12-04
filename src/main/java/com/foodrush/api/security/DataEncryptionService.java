@@ -31,23 +31,29 @@ public class DataEncryptionService {
 
   private final SecureRandom secureRandom = new SecureRandom();
   private final SecretKey aesKey;
+  private final SecretKey fallbackAesKey;
   private final SecretKey hmacKey;
 
   public DataEncryptionService(
       @Value("${security.encryption.key:}") String encryptionKey,
       @Value("${jwt.secret:fallback-dev-encryption-key-foodrush-2026}") String jwtSecretFallback
   ) {
-    String masterSecret = (encryptionKey != null && !encryptionKey.isBlank())
-        ? encryptionKey
-        : jwtSecretFallback;
+    boolean hasDedicatedKey = encryptionKey != null && !encryptionKey.isBlank();
+    String masterSecret = hasDedicatedKey ? encryptionKey : jwtSecretFallback;
 
-    if (encryptionKey == null || encryptionKey.isBlank()) {
+    if (!hasDedicatedKey) {
       log.warn("DATA_ENCRYPTION_KEY is not set; deriving column encryption key from JWT_SECRET. "
           + "Configure a dedicated DATA_ENCRYPTION_KEY in production!");
     }
 
     this.aesKey = deriveKey("foodrush:aes-256-gcm:", masterSecret, "AES");
     this.hmacKey = deriveKey("foodrush:hmac-sha256:", masterSecret, "HmacSHA256");
+    this.fallbackAesKey = (hasDedicatedKey
+        && jwtSecretFallback != null
+        && !jwtSecretFallback.isBlank()
+        && !encryptionKey.equals(jwtSecretFallback))
+        ? deriveKey("foodrush:aes-256-gcm:", jwtSecretFallback, "AES")
+        : null;
   }
 
   @PostConstruct
@@ -101,13 +107,51 @@ public class DataEncryptionService {
       System.arraycopy(decoded, 0, iv, 0, GCM_IV_LENGTH_BYTES);
       System.arraycopy(decoded, GCM_IV_LENGTH_BYTES, ciphertext, 0, ciphertext.length);
 
-      Cipher cipher = Cipher.getInstance(AES_GCM_ALGO);
-      cipher.init(Cipher.DECRYPT_MODE, aesKey, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
-      byte[] plaintext = cipher.doFinal(ciphertext);
-      return new String(plaintext, StandardCharsets.UTF_8);
+      try {
+        return decryptWithKey(iv, ciphertext, aesKey);
+      } catch (GeneralSecurityException primaryEx) {
+        if (fallbackAesKey != null) {
+          String plaintext = decryptWithKey(iv, ciphertext, fallbackAesKey);
+          log.warn("Decrypted sensitive value using JWT_SECRET fallback key; "
+              + "it will be transparently rotated to DATA_ENCRYPTION_KEY on write/backfill.");
+          return plaintext;
+        }
+        throw primaryEx;
+      }
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       throw new IllegalStateException("Failed to decrypt sensitive data with AES-256-GCM", e);
     }
+  }
+
+  public boolean needsReEncryption(String storedValue) {
+    if (storedValue == null || storedValue.isBlank()) {
+      return false;
+    }
+    if (!storedValue.startsWith(CIPHER_PREFIX)) {
+      return true;
+    }
+    try {
+      byte[] decoded = Base64.getDecoder().decode(storedValue.substring(CIPHER_PREFIX.length()));
+      if (decoded.length <= GCM_IV_LENGTH_BYTES) {
+        return false;
+      }
+      byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
+      byte[] ciphertext = new byte[decoded.length - GCM_IV_LENGTH_BYTES];
+      System.arraycopy(decoded, 0, iv, 0, GCM_IV_LENGTH_BYTES);
+      System.arraycopy(decoded, GCM_IV_LENGTH_BYTES, ciphertext, 0, ciphertext.length);
+      decryptWithKey(iv, ciphertext, aesKey);
+      return false;
+    } catch (GeneralSecurityException | IllegalArgumentException e) {
+      return fallbackAesKey != null;
+    }
+  }
+
+  private String decryptWithKey(byte[] iv, byte[] ciphertext, SecretKey key)
+      throws GeneralSecurityException {
+    Cipher cipher = Cipher.getInstance(AES_GCM_ALGO);
+    cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
+    byte[] plaintext = cipher.doFinal(ciphertext);
+    return new String(plaintext, StandardCharsets.UTF_8);
   }
 
   public String hashCpf(String rawCpf) {

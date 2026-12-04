@@ -50,6 +50,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Restricted Nginx `/storage/` and `/storage` routes (local RustFS Console) to loopback and private network ranges (`127.0.0.1`, `::1`, RFC 1918) with `deny all`.
 
 ### Fixed
+- **Zero-Downtime AES-256-GCM Encryption Key Rotation on Startup (`security/DataEncryptionService`, `security/SensitiveDataBackfillRunner`):**
+  - Added automatic fallback decryption in `DataEncryptionService` using the `JWT_SECRET`-derived AES key when a dedicated `DATA_ENCRYPTION_KEY` is configured after rows were previously encrypted with the fallback key, preventing `AEADBadTagException` startup crashes.
+  - Updated `SensitiveDataBackfillRunner` to inspect raw database columns via `JdbcTemplate`, transparently re-encrypt legacy plaintext or fallback-key-encrypted `users.cpf` and `restaurants.mp_access_token`/`mp_refresh_token` rows with the primary `DATA_ENCRYPTION_KEY`, recompute `users.cpf_hash` with the new HMAC key, and isolate per-row errors so startup is never blocked.
+  - Added unit test in `DataEncryptionServiceTest` verifying transparent fallback decryption and re-encryption rotation.
+
 - **Podman & Rootless Compose Compatibility (`docker-compose.yml`, `Dockerfile`, `docker/nginx/nginx.conf`, `.env.example`):**
   - Replaced short image names with fully-qualified `docker.io` registry paths across all `docker-compose.yml` services (`nginx`, `postgres`, `redis`, `rabbitmq`, `prometheus`, `grafana`, `rustfs`) and `Dockerfile` base images (`eclipse-temurin`) to satisfy Podman short-name resolution enforcement.
   - Updated default `NGINX_PORT` from `80` to `8081` (unprivileged port `>= 1024`) for out-of-the-box rootless Podman support, and propagated `${NGINX_PORT:-8081}` to Prometheus `--web.external-url` and Grafana `GF_SERVER_ROOT_URL`.
