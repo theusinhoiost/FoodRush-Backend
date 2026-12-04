@@ -4,6 +4,7 @@ import com.foodrush.api.dto.request.AddressRequestDTO;
 import com.foodrush.api.dto.request.RestaurantPatchRequestDTO;
 import com.foodrush.api.dto.request.RestaurantRequestDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Address;
 import com.foodrush.api.model.Restaurant;
 import com.foodrush.api.model.User;
@@ -124,6 +125,8 @@ class RestaurantServiceTest {
         restaurant.setId(restaurantId);
         restaurant.setOwner(owner);
         restaurant.setIsOpen(false);
+        restaurant.setMpConnected(true);
+        restaurant.setMpAccessToken("APP_USR-seller-token");
 
         when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
         when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -132,6 +135,29 @@ class RestaurantServiceTest {
 
         assertThat(result.isOpen()).isTrue();
         verify(restaurantRepository).save(restaurant);
+    }
+
+    @Test
+    @DisplayName("Deve bloquear abertura do restaurante quando Mercado Pago não estiver conectado")
+    void shouldThrowWhenOpeningRestaurantWithoutMercadoPagoConnected() {
+        UUID restaurantId = UUID.randomUUID();
+        User owner = new User();
+        owner.setId(UUID.randomUUID());
+        owner.setEmail("dono@restaurante.com");
+
+        Restaurant restaurant = new Restaurant();
+        restaurant.setId(restaurantId);
+        restaurant.setOwner(owner);
+        restaurant.setIsOpen(false);
+        restaurant.setMpConnected(false);
+
+        when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
+
+        assertThatThrownBy(() -> restaurantService.toggleOpenStatus(restaurantId, "dono@restaurante.com"))
+                .isInstanceOf(BusinessException.class)
+                .hasMessageContaining("Mercado Pago");
+
+        verify(restaurantRepository, never()).save(any());
     }
 
     @Test
@@ -190,6 +216,8 @@ class RestaurantServiceTest {
         restaurant.setId(restaurantId);
         restaurant.setOwner(owner);
         restaurant.setIsOpen(false);
+        restaurant.setMpConnected(true);
+        restaurant.setMpAccessToken("APP_USR-seller-token");
 
         SecurityContextHolder.getContext().setAuthentication(
                 new UsernamePasswordAuthenticationToken(

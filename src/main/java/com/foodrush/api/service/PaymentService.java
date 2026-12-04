@@ -3,6 +3,7 @@ package com.foodrush.api.service;
 import com.foodrush.api.dto.request.CardPaymentRequestDTO;
 import com.foodrush.api.dto.request.MercadoPagoWebhookRequestDTO;
 import com.foodrush.api.dto.request.MpConnectCallbackRequestDTO;
+import com.foodrush.api.dto.response.MercadoPagoOAuthTokenResponseDTO;
 import com.foodrush.api.dto.response.PaymentResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
 import com.foodrush.api.enums.OrderStatus;
@@ -24,12 +25,15 @@ import com.mercadopago.exceptions.MPApiException;
 import com.mercadopago.exceptions.MPException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -44,6 +48,8 @@ public class PaymentService {
   private final RestaurantRepository restaurantRepository;
   private final OrderService orderService;
   private final PaymentClient paymentClient;
+  private final MercadoPagoOAuthClient mercadoPagoOAuthClient;
+  private final StorageService storageService;
 
   @Value("${mercadopago.notification-url:}")
   private String notificationUrl;
@@ -57,8 +63,15 @@ public class PaymentService {
   @Value("${mercadopago.redirect-uri:https://food-rush-web.vercel.app/profile}")
   private String redirectUri;
 
+  @Value("${mercadopago.allow-quick-connect:false}")
+  private boolean allowQuickConnect;
+
   public String getPublicKey() {
     return publicKey;
+  }
+
+  public boolean isAllowQuickConnect() {
+    return allowQuickConnect;
   }
 
   @Transactional
@@ -114,9 +127,7 @@ public class PaymentService {
         .payer(payerBuilder.build());
 
     boolean hasSellerOAuth = order.getRestaurant() != null
-        && Boolean.TRUE.equals(order.getRestaurant().getMpConnected())
-        && order.getRestaurant().getMpAccessToken() != null
-        && !order.getRestaurant().getMpAccessToken().isBlank();
+        && order.getRestaurant().hasMercadoPagoSplitReady();
 
     if (hasSellerOAuth) {
       BigDecimal rate = order.getRestaurant().getCommissionRate() != null
@@ -234,9 +245,7 @@ public class PaymentService {
         .payer(payerBuilder.build());
 
     boolean hasSellerOAuth = order.getRestaurant() != null
-        && Boolean.TRUE.equals(order.getRestaurant().getMpConnected())
-        && order.getRestaurant().getMpAccessToken() != null
-        && !order.getRestaurant().getMpAccessToken().isBlank();
+        && order.getRestaurant().hasMercadoPagoSplitReady();
 
     if (hasSellerOAuth) {
       BigDecimal rate = order.getRestaurant().getCommissionRate() != null
@@ -346,21 +355,44 @@ public class PaymentService {
 
     log.info("Processing Mercado Pago webhook for payment external ID: {}", paymentIdStr);
 
+    Optional<Payment> existingPaymentOpt = paymentRepository.findByExternalIdWithOrder(paymentIdStr);
+    String sellerAccessToken = existingPaymentOpt
+        .map(Payment::getOrder)
+        .map(Order::getRestaurant)
+        .filter(r -> Boolean.TRUE.equals(r.getMpConnected()))
+        .map(Restaurant::getMpAccessToken)
+        .filter(token -> token != null && !token.isBlank())
+        .orElse(null);
+
     com.mercadopago.resources.payment.Payment mpPayment;
     try {
-      mpPayment = paymentClient.get(Long.parseLong(paymentIdStr));
+      long mpPaymentId = Long.parseLong(paymentIdStr);
+      if (sellerAccessToken != null) {
+        try {
+          mpPayment = paymentClient.get(mpPaymentId, MPRequestOptions.builder().accessToken(sellerAccessToken).build());
+        } catch (Exception sellerEx) {
+          log.warn("Failed to query payment {} with seller token, falling back to platform token: {}",
+              paymentIdStr, sellerEx.getMessage());
+          mpPayment = paymentClient.get(mpPaymentId);
+        }
+      } else {
+        mpPayment = paymentClient.get(mpPaymentId);
+      }
     } catch (Exception e) {
       log.error("Failed to query Mercado Pago payment details for ID {}: {}", paymentIdStr, e.getMessage());
       return false;
     }
 
-    String externalId = mpPayment.getId() != null ? mpPayment.getId().toString() : paymentIdStr;
+    final String resolvedPaymentId = paymentIdStr;
+    final com.mercadopago.resources.payment.Payment resolvedMpPayment = mpPayment;
+    String externalId = resolvedMpPayment.getId() != null ? resolvedMpPayment.getId().toString() : resolvedPaymentId;
 
-    Payment payment = paymentRepository.findByExternalIdWithOrder(externalId)
+    Payment payment = existingPaymentOpt
+        .or(() -> externalId.equals(resolvedPaymentId) ? Optional.empty() : paymentRepository.findByExternalIdWithOrder(externalId))
         .orElseGet(() -> {
-          if (mpPayment.getExternalReference() != null) {
+          if (resolvedMpPayment.getExternalReference() != null) {
             try {
-              UUID orderUuid = UUID.fromString(mpPayment.getExternalReference());
+              UUID orderUuid = UUID.fromString(resolvedMpPayment.getExternalReference());
               return paymentRepository.findFirstByOrderIdOrderByCreatedAtDesc(orderUuid).orElse(null);
             } catch (IllegalArgumentException ignored) {}
           }
@@ -398,15 +430,26 @@ public class PaymentService {
       throw new AccessDeniedException("User is not authorized to connect Mercado Pago for this restaurant");
     }
 
-    String activeClientId = (clientId != null && !clientId.isBlank()) ? clientId : "MERCADOPAGO_CLIENT_ID";
+    if (clientId == null || clientId.isBlank()) {
+      throw new BusinessException("Mercado Pago Client ID (MERCADOPAGO_CLIENT_ID) is not configured");
+    }
+
+    String encodedRedirectUri = URLEncoder.encode(redirectUri, StandardCharsets.UTF_8);
     return String.format(
         "https://auth.mercadopago.com/authorization?client_id=%s&response_type=code&platform_id=mp&state=%s&redirect_uri=%s",
-        activeClientId, restaurantId, redirectUri
+        clientId.trim(), restaurantId, encodedRedirectUri
     );
   }
 
+  @CacheEvict(value = "restaurants", allEntries = true)
   @Transactional
   public RestaurantResponseDTO quickConnectMpAccount(UUID restaurantId, String authenticatedEmail) {
+    if (!allowQuickConnect) {
+      throw new BusinessException(
+          "Quick Connect test mode is disabled in this environment. Please connect using official Mercado Pago OAuth."
+      );
+    }
+
     Restaurant restaurant = restaurantRepository.findById(restaurantId)
         .orElseThrow(() -> new BusinessException("Restaurant not found with ID: " + restaurantId));
 
@@ -423,9 +466,10 @@ public class PaymentService {
     log.info("Quick connected Mercado Pago test account for restaurant {} ({}) with Collector ID: {}",
         saved.getId(), saved.getTradeName(), collectorId);
 
-    return RestaurantResponseDTO.fromEntity(saved);
+    return toRestaurantDTO(saved);
   }
 
+  @CacheEvict(value = "restaurants", allEntries = true)
   @Transactional
   public RestaurantResponseDTO connectMpAccount(MpConnectCallbackRequestDTO request, String authenticatedEmail) {
     Restaurant restaurant = restaurantRepository.findById(request.restaurantId())
@@ -435,21 +479,46 @@ public class PaymentService {
       throw new AccessDeniedException("User is not authorized to connect Mercado Pago for this restaurant");
     }
 
-    String collectorId = (request.collectorId() != null && !request.collectorId().isBlank())
-        ? request.collectorId().trim()
-        : "TEST-COLLECTOR-" + UUID.randomUUID().toString().substring(0, 8);
+    if (request.code() != null && !request.code().isBlank()) {
+      MercadoPagoOAuthTokenResponseDTO oauthResponse =
+          mercadoPagoOAuthClient.exchangeAuthorizationCode(request.code().trim(), redirectUri);
 
-    restaurant.setMpConnected(true);
-    restaurant.setMpCollectorId(collectorId);
-    restaurant.setMpConnectedAt(OffsetDateTime.now());
-    Restaurant saved = restaurantRepository.save(restaurant);
+      String collectorId = oauthResponse.userId() != null
+          ? String.valueOf(oauthResponse.userId())
+          : (request.collectorId() != null && !request.collectorId().isBlank()
+              ? request.collectorId().trim()
+              : null);
 
-    log.info("Restaurant {} ({}) successfully connected Mercado Pago account with Collector ID: {}",
-        saved.getId(), saved.getTradeName(), collectorId);
+      restaurant.setMpConnected(true);
+      restaurant.setMpAccessToken(oauthResponse.accessToken());
+      restaurant.setMpRefreshToken(oauthResponse.refreshToken());
+      restaurant.setMpCollectorId(collectorId);
+      restaurant.setMpConnectedAt(OffsetDateTime.now());
+      Restaurant saved = restaurantRepository.save(restaurant);
 
-    return RestaurantResponseDTO.fromEntity(saved);
+      log.info("Restaurant {} ({}) successfully connected Mercado Pago via OAuth with Collector ID: {}",
+          saved.getId(), saved.getTradeName(), collectorId);
+
+      return toRestaurantDTO(saved);
+    }
+
+    if (request.collectorId() != null && !request.collectorId().isBlank()) {
+      String collectorId = request.collectorId().trim();
+      restaurant.setMpConnected(true);
+      restaurant.setMpCollectorId(collectorId);
+      restaurant.setMpConnectedAt(OffsetDateTime.now());
+      Restaurant saved = restaurantRepository.save(restaurant);
+
+      log.warn("Restaurant {} ({}) connected with collectorId {} without OAuth code; split payments will use platform fallback",
+          saved.getId(), saved.getTradeName(), collectorId);
+
+      return toRestaurantDTO(saved);
+    }
+
+    throw new BusinessException("Authorization code is required to connect Mercado Pago account");
   }
 
+  @CacheEvict(value = "restaurants", allEntries = true)
   @Transactional
   public RestaurantResponseDTO disconnectMpAccount(UUID restaurantId, String authenticatedEmail) {
     Restaurant restaurant = restaurantRepository.findById(restaurantId)
@@ -464,11 +533,19 @@ public class PaymentService {
     restaurant.setMpAccessToken(null);
     restaurant.setMpRefreshToken(null);
     restaurant.setMpConnectedAt(null);
+    restaurant.setIsOpen(false);
     Restaurant saved = restaurantRepository.save(restaurant);
 
-    log.info("Restaurant {} ({}) disconnected Mercado Pago account", saved.getId(), saved.getTradeName());
+    log.info("Restaurant {} ({}) disconnected Mercado Pago account and was automatically closed",
+        saved.getId(), saved.getTradeName());
 
-    return RestaurantResponseDTO.fromEntity(saved);
+    return toRestaurantDTO(saved);
+  }
+
+  private RestaurantResponseDTO toRestaurantDTO(Restaurant restaurant) {
+    String imageUrl = storageService != null ? storageService.generatePresignedUrl(restaurant.getImageKey()) : null;
+    String bannerUrl = storageService != null ? storageService.generatePresignedUrl(restaurant.getBannerKey()) : null;
+    return RestaurantResponseDTO.fromEntity(restaurant, imageUrl, bannerUrl);
   }
 
   private PaymentStatus mapMpStatus(String mpStatus) {

@@ -19,6 +19,18 @@ public record MenuItemSizeDetailDTO(
     @Schema(description = "Available units in inventory", example = "25")
     Integer stockQuantity,
 
+    @Schema(description = "Reference initial stock quantity", example = "30")
+    Integer initialStock,
+
+    @Schema(description = "Configured low-stock alert percentage threshold (1-100)", example = "20")
+    Integer lowStockAlertPercent,
+
+    @Schema(description = "Remaining stock percentage relative to initialStock", example = "83")
+    Integer stockPercent,
+
+    @Schema(description = "Whether stock has reached or dropped below the configured alert threshold", example = "false")
+    Boolean lowStock,
+
     @Schema(description = "Availability status")
     Boolean available
 ) implements Serializable {}

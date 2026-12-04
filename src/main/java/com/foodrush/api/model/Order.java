@@ -55,6 +55,15 @@ public class Order {
   @Column(name = "idempotency_key", length = 100, unique = true)
   private String idempotencyKey;
 
+  @Column(name = "cancellation_reason", columnDefinition = "TEXT")
+  private String cancellationReason;
+
+  @Column(name = "cancelled_by", length = 30)
+  private String cancelledBy;
+
+  @Column(name = "cancelled_at")
+  private OffsetDateTime cancelledAt;
+
   @CreationTimestamp
   @Column(name = "created_at", nullable = false, updatable = false)
   private OffsetDateTime createdAt;
@@ -84,6 +93,9 @@ public class Order {
     BigDecimal total,
     String deliveryAddress,
     String idempotencyKey,
+    String cancellationReason,
+    String cancelledBy,
+    OffsetDateTime cancelledAt,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt,
     List<OrderItem> items
@@ -97,6 +109,9 @@ public class Order {
     this.total = total;
     this.deliveryAddress = deliveryAddress;
     this.idempotencyKey = idempotencyKey;
+    this.cancellationReason = cancellationReason;
+    this.cancelledBy = cancelledBy;
+    this.cancelledAt = cancelledAt;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.items = items != null ? items : new ArrayList<>();

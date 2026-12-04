@@ -14,6 +14,7 @@ import com.foodrush.api.model.*;
 import com.foodrush.api.producer.OrderEventProducer;
 import com.foodrush.api.repository.*;
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -22,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,6 +31,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class OrderService {
+
+  private static final long CLIENT_CANCEL_WINDOW_SECONDS = 300L; // 5 minutes
 
   private final OrderRepository orderRepository;
   private final UserRepository userRepository;
@@ -38,6 +42,7 @@ public class OrderService {
   private final ComplementItemRepository complementItemRepository;
   private final OrderEventProducer orderEventProducer;
   private final DeliveryCalculationService deliveryCalculationService;
+  private final PaymentRefundService paymentRefundService;
 
   @Transactional
   public OrderResponseDTO create(OrderCreateRequestDTO dto) {
@@ -68,6 +73,10 @@ public class OrderService {
 
     if (!Boolean.TRUE.equals(restaurant.getIsOpen())) {
       throw new BusinessException("Cannot place order: Restaurant is currently closed");
+    }
+
+    if (!restaurant.isMercadoPagoConnected()) {
+      throw new BusinessException("Cannot place order: Restaurant has not connected a Mercado Pago account for payments yet");
     }
 
     // 4. Resolve Delivery Address & Calculate Delivery Fee
@@ -315,6 +324,114 @@ public class OrderService {
     return toDTO(updatedOrder);
   }
 
+  @Transactional
+  public OrderResponseDTO cancelOrder(
+      UUID orderId,
+      String reason,
+      String authenticatedEmail,
+      boolean isAdmin
+  ) {
+    Order order = orderRepository.findByIdWithDetails(orderId)
+        .orElseThrow(() -> new BusinessException("Order not found with ID: " + orderId));
+
+    OrderStatus currentStatus = order.getStatus();
+    if (currentStatus == OrderStatus.CANCELED) {
+      throw new BusinessException("Este pedido já foi cancelado.");
+    }
+    if (currentStatus == OrderStatus.DELIVERED) {
+      throw new BusinessException("Não é possível cancelar um pedido que já foi entregue.");
+    }
+
+    boolean isCustomer = authenticatedEmail != null
+        && order.getCustomer() != null
+        && order.getCustomer().getEmail() != null
+        && order.getCustomer().getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    boolean isRestaurantOwner = authenticatedEmail != null
+        && order.getRestaurant() != null
+        && order.getRestaurant().getOwner() != null
+        && order.getRestaurant().getOwner().getEmail() != null
+        && order.getRestaurant().getOwner().getEmail().equalsIgnoreCase(authenticatedEmail);
+
+    if (!isCustomer && !isRestaurantOwner && !isAdmin) {
+      throw new AccessDeniedException("Você não tem permissão para cancelar este pedido.");
+    }
+
+    String resolvedReason;
+    String cancelledBy;
+
+    if (isRestaurantOwner || (isAdmin && !isCustomer)) {
+      if (reason == null || reason.isBlank()) {
+        throw new BusinessException("Informe o motivo do cancelamento.");
+      }
+      resolvedReason = reason.trim();
+      cancelledBy = isRestaurantOwner ? "RESTAURANT" : "ADMIN";
+    } else {
+      // Customer cancellation rule: allowed only within 5 minutes and before READY/IN_ROUTE
+      boolean allowedClientStatus = currentStatus == OrderStatus.CREATED
+          || currentStatus == OrderStatus.PAID
+          || currentStatus == OrderStatus.CONFIRMED
+          || currentStatus == OrderStatus.PREPARING;
+
+      if (!allowedClientStatus) {
+        throw new BusinessException(
+            "Não é mais possível cancelar pelo cliente pois o pedido já está em status '" + currentStatus + "'."
+        );
+      }
+
+      OffsetDateTime createdAt = order.getCreatedAt();
+      if (createdAt != null) {
+        long elapsedSeconds = Duration.between(createdAt, OffsetDateTime.now()).getSeconds();
+        if (elapsedSeconds > CLIENT_CANCEL_WINDOW_SECONDS) {
+          throw new BusinessException(
+              "O prazo de 5 minutos para cancelamento pelo cliente já expirou. Entre em contato com o restaurante."
+          );
+        }
+      }
+
+      resolvedReason = (reason != null && !reason.isBlank())
+          ? reason.trim()
+          : "Cancelado pelo cliente dentro do prazo de 5 minutos";
+      cancelledBy = "CLIENT";
+    }
+
+    // Automatic Mercado Pago refund if paid (or cancel pending payment)
+    if (paymentRefundService != null) {
+      paymentRefundService.refundOrCancelOrderPayment(order);
+    }
+
+    // Restore stock for ordered sizes
+    if (order.getItems() != null) {
+      for (OrderItem item : order.getItems()) {
+        if (item.getSize() != null && item.getSize().getStockQuantity() != null) {
+          MenuItemSize size = item.getSize();
+          size.setStockQuantity(size.getStockQuantity() + item.getQuantity());
+          menuItemSizeRepository.save(size);
+        }
+      }
+    }
+
+    order.setStatus(OrderStatus.CANCELED);
+    order.setCancellationReason(resolvedReason);
+    order.setCancelledBy(cancelledBy);
+    order.setCancelledAt(OffsetDateTime.now());
+    Order updatedOrder = orderRepository.save(order);
+
+    log.info("Order {} cancelled by {} (reason: '{}')", orderId, cancelledBy, resolvedReason);
+
+    OrderStatusChangedEvent event = new OrderStatusChangedEvent(
+        order.getId(),
+        order.getCustomer().getId(),
+        order.getRestaurant().getId(),
+        currentStatus,
+        OrderStatus.CANCELED,
+        OffsetDateTime.now()
+    );
+    orderEventProducer.publishStatusChanged(event);
+
+    return toDTO(updatedOrder);
+  }
+
   private void validateStatusTransition(OrderStatus from, OrderStatus to) {
     if (from == OrderStatus.DELIVERED || from == OrderStatus.CANCELED) {
       throw new BusinessException(String.format("Cannot transition order from finalized state '%s'", from));
@@ -353,7 +470,10 @@ public class OrderService {
         order.getIdempotencyKey(),
         order.getCreatedAt(),
         order.getUpdatedAt(),
-        itemDTOs
+        itemDTOs,
+        order.getCancellationReason(),
+        order.getCancelledBy(),
+        order.getCancelledAt()
     );
   }
 

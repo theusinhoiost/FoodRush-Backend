@@ -93,10 +93,13 @@ public class PaymentController {
   @GetMapping("/config")
   @Operation(
       summary = "Get Public Payment Configuration",
-      description = "Retrieves public credentials needed by frontend SDKs (e.g. Mercado Pago Public Key). Public endpoint."
+      description = "Retrieves public credentials needed by frontend SDKs (e.g. Mercado Pago Public Key) and sandbox flags. Public endpoint."
   )
-  public ResponseEntity<Map<String, String>> getPaymentConfig() {
-    return ResponseEntity.ok(Map.of("publicKey", paymentService.getPublicKey() != null ? paymentService.getPublicKey() : ""));
+  public ResponseEntity<Map<String, Object>> getPaymentConfig() {
+    return ResponseEntity.ok(Map.of(
+        "publicKey", paymentService.getPublicKey() != null ? paymentService.getPublicKey() : "",
+        "allowQuickConnect", paymentService.isAllowQuickConnect()
+    ));
   }
 
   @GetMapping("/orders/{orderId}")
