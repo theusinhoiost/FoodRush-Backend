@@ -1,10 +1,15 @@
 package com.foodrush.api.controller;
 
+import com.foodrush.api.dto.request.RestaurantClosureRequestDTO;
 import com.foodrush.api.dto.request.RestaurantPatchRequestDTO;
 import com.foodrush.api.dto.request.RestaurantRequestDTO;
+import com.foodrush.api.dto.request.RestaurantScheduleRequestDTO;
 import com.foodrush.api.dto.response.DeliveryFeeEstimateResponseDTO;
+import com.foodrush.api.dto.response.RestaurantClosureResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.dto.response.RestaurantScheduleResponseDTO;
 import com.foodrush.api.service.DeliveryCalculationService;
+import com.foodrush.api.service.RestaurantScheduleService;
 import com.foodrush.api.service.RestaurantService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -37,13 +42,16 @@ public class RestaurantController {
 
   private final RestaurantService restaurantService;
   private final DeliveryCalculationService deliveryCalculationService;
+  private final RestaurantScheduleService restaurantScheduleService;
 
   public RestaurantController(
       RestaurantService restaurantService,
-      DeliveryCalculationService deliveryCalculationService
+      DeliveryCalculationService deliveryCalculationService,
+      RestaurantScheduleService restaurantScheduleService
   ) {
     this.restaurantService = restaurantService;
     this.deliveryCalculationService = deliveryCalculationService;
+    this.restaurantScheduleService = restaurantScheduleService;
   }
 
   @PostMapping
@@ -609,6 +617,64 @@ public class RestaurantController {
   ) {
     String email = principal != null ? principal.getName() : null;
     restaurantService.deleteBanner(id, email);
+    return ResponseEntity.noContent().build();
+  }
+
+  @GetMapping("/{id}/schedule")
+  @Operation(
+      summary = "Get restaurant operating hours and scheduled closures",
+      description = "Returns the weekly opening/closing hours per day of week, automatic schedule flag, effective open status, and scheduled date-range closures."
+  )
+  public ResponseEntity<RestaurantScheduleResponseDTO> getSchedule(
+      @PathVariable UUID id
+  ) {
+    return ResponseEntity.ok(restaurantScheduleService.getSchedule(id));
+  }
+
+  @PutMapping("/{id}/schedule")
+  @Operation(
+      summary = "Update restaurant weekly operating hours",
+      description = "Configures automatic opening/closing hours per day of week for a restaurant.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<RestaurantScheduleResponseDTO> updateSchedule(
+      @PathVariable UUID id,
+      @RequestBody @Valid RestaurantScheduleRequestDTO dto,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    return ResponseEntity.ok(restaurantScheduleService.updateSchedule(id, dto, email));
+  }
+
+  @PostMapping("/{id}/closures")
+  @Operation(
+      summary = "Add a scheduled closure date range (vacation/holiday)",
+      description = "Schedules a date range (startDate to endDate inclusive) during which the restaurant will automatically remain closed.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<RestaurantClosureResponseDTO> addClosure(
+      @PathVariable UUID id,
+      @RequestBody @Valid RestaurantClosureRequestDTO dto,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    return ResponseEntity.status(HttpStatus.CREATED)
+        .body(restaurantScheduleService.addClosure(id, dto, email));
+  }
+
+  @DeleteMapping("/{id}/closures/{closureId}")
+  @Operation(
+      summary = "Delete a scheduled closure date range",
+      description = "Removes a previously scheduled closure period from the restaurant.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<Void> deleteClosure(
+      @PathVariable UUID id,
+      @PathVariable UUID closureId,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    restaurantScheduleService.deleteClosure(id, closureId, email);
     return ResponseEntity.noContent().build();
   }
 }

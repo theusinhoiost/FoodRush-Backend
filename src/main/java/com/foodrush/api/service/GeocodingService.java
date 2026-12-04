@@ -50,59 +50,118 @@ public class GeocodingService {
   }
 
   public Address resolveAddress(AddressRequestDTO dto) {
-    String cleanCep = dto.cep().replaceAll("\\D", "");
+    boolean hasCep = dto.cep() != null && !dto.cep().isBlank();
 
-    BrasilApiCepResponse cepData = fetchCepFromBrasilApi(cleanCep);
+    if (hasCep) {
+      String cleanCep = dto.cep().replaceAll("\\D", "");
+      if (cleanCep.length() != 8) {
+        throw new BusinessException("O CEP informado é inválido (use 8 dígitos): " + dto.cep());
+      }
 
-    BigDecimal latitude = null;
-    BigDecimal longitude = null;
+      BrasilApiCepResponse cepData = fetchCepFromBrasilApi(cleanCep);
 
-    // 1. Prioritize OpenCage Geocoder for exact street + number coordinate resolution when configured
-    BigDecimal[] openCageCoords = fetchCoordinatesFromOpenCage(
-      cepData.street(),
-      dto.number(),
-      cepData.neighborhood(),
-      cepData.city(),
-      cepData.state(),
-      cleanCep
-    );
+      String street = isNotBlank(dto.street())
+          ? dto.street().trim()
+          : (isNotBlank(cepData.street()) ? cepData.street().trim() : "N/A");
+      String neighborhood = isNotBlank(dto.neighborhood())
+          ? dto.neighborhood().trim()
+          : (isNotBlank(cepData.neighborhood()) ? cepData.neighborhood().trim() : "Centro");
+      String city = isNotBlank(dto.city()) ? dto.city().trim() : cepData.city();
+      String state = isNotBlank(dto.state()) ? dto.state().trim().toUpperCase() : cepData.state();
 
-    if (openCageCoords != null) {
-      latitude = openCageCoords[0];
-      longitude = openCageCoords[1];
-    } else if (
-      cepData.location() != null &&
-      cepData.location().coordinates() != null &&
-      cepData.location().coordinates().latitude() != null &&
-      cepData.location().coordinates().longitude() != null &&
-      !cepData.location().coordinates().latitude().isBlank() &&
-      !cepData.location().coordinates().longitude().isBlank()
-    ) {
-      // 2. Fallback to BrasilAPI CEP v2 coordinates
-      latitude = new BigDecimal(
-        cepData.location().coordinates().latitude()
-      ).setScale(6, RoundingMode.HALF_UP);
-      longitude = new BigDecimal(
-        cepData.location().coordinates().longitude()
-      ).setScale(6, RoundingMode.HALF_UP);
-    } else {
-      latitude = BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
-      longitude = BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+      BigDecimal latitude;
+      BigDecimal longitude;
+
+      // 1. Prioritize OpenCage Geocoder for exact street + number coordinate resolution when configured
+      OpenCageResult openCageResult = fetchFromOpenCage(
+          street,
+          dto.number(),
+          neighborhood,
+          city,
+          state,
+          cleanCep
+      );
+
+      if (openCageResult != null) {
+        latitude = openCageResult.latitude();
+        longitude = openCageResult.longitude();
+      } else if (
+          cepData.location() != null &&
+          cepData.location().coordinates() != null &&
+          cepData.location().coordinates().latitude() != null &&
+          cepData.location().coordinates().longitude() != null &&
+          !cepData.location().coordinates().latitude().isBlank() &&
+          !cepData.location().coordinates().longitude().isBlank()
+      ) {
+        // 2. Fallback to BrasilAPI CEP v2 coordinates
+        latitude = new BigDecimal(
+            cepData.location().coordinates().latitude()
+        ).setScale(6, RoundingMode.HALF_UP);
+        longitude = new BigDecimal(
+            cepData.location().coordinates().longitude()
+        ).setScale(6, RoundingMode.HALF_UP);
+      } else {
+        latitude = BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+        longitude = BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+      }
+
+      return Address.builder()
+          .cep(cleanCep)
+          .street(street)
+          .number(dto.number())
+          .complement(dto.complement())
+          .neighborhood(neighborhood)
+          .city(city)
+          .state(state)
+          .latitude(latitude)
+          .longitude(longitude)
+          .build();
     }
 
+    // Full street address without CEP
+    if (!isNotBlank(dto.street()) || !isNotBlank(dto.city()) || !isNotBlank(dto.state())) {
+      throw new BusinessException(
+          "Informe um CEP válido ou o endereço completo (rua, cidade e UF)."
+      );
+    }
+
+    String street = dto.street().trim();
+    String neighborhood = isNotBlank(dto.neighborhood()) ? dto.neighborhood().trim() : "Centro";
+    String city = dto.city().trim();
+    String state = dto.state().trim().toUpperCase();
+
+    OpenCageResult openCageResult = fetchFromOpenCage(
+        street,
+        dto.number(),
+        neighborhood,
+        city,
+        state,
+        null
+    );
+
+    BigDecimal latitude = openCageResult != null
+        ? openCageResult.latitude()
+        : BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+    BigDecimal longitude = openCageResult != null
+        ? openCageResult.longitude()
+        : BigDecimal.ZERO.setScale(6, RoundingMode.HALF_UP);
+    String resolvedCep = openCageResult != null ? openCageResult.postcode() : null;
+
     return Address.builder()
-      .cep(cleanCep)
-      .street(cepData.street() != null ? cepData.street() : "N/A")
-      .number(dto.number())
-      .complement(dto.complement())
-      .neighborhood(
-        cepData.neighborhood() != null ? cepData.neighborhood() : "Centro"
-      )
-      .city(cepData.city())
-      .state(cepData.state())
-      .latitude(latitude)
-      .longitude(longitude)
-      .build();
+        .cep(resolvedCep)
+        .street(street)
+        .number(dto.number())
+        .complement(dto.complement())
+        .neighborhood(neighborhood)
+        .city(city)
+        .state(state)
+        .latitude(latitude)
+        .longitude(longitude)
+        .build();
+  }
+
+  private boolean isNotBlank(String value) {
+    return value != null && !value.isBlank();
   }
 
   private BrasilApiCepResponse fetchCepFromBrasilApi(String cleanCep) {
@@ -126,7 +185,7 @@ public class GeocodingService {
     }
   }
 
-  private BigDecimal[] fetchCoordinatesFromOpenCage(
+  private OpenCageResult fetchFromOpenCage(
     String street,
     String number,
     String neighborhood,
@@ -139,13 +198,13 @@ public class GeocodingService {
     }
     try {
       String query = String.format(
-        "%s, %s, %s, %s - %s, %s, Brazil",
+        "%s, %s, %s, %s - %s%s, Brazil",
         street != null ? street : "",
         number != null ? number : "",
         neighborhood != null ? neighborhood : "",
         city != null ? city : "",
         state != null ? state : "",
-        cep != null ? cep : ""
+        isNotBlank(cep) ? ", " + cep : ""
       );
 
       JOpenCageForwardRequest request = new JOpenCageForwardRequest(query);
@@ -162,16 +221,23 @@ public class GeocodingService {
           firstPosition.getLat() != null &&
           firstPosition.getLng() != null
         ) {
-          return new BigDecimal[] {
-            BigDecimal.valueOf(firstPosition.getLat()).setScale(
-              6,
-              RoundingMode.HALF_UP
-            ),
-            BigDecimal.valueOf(firstPosition.getLng()).setScale(
-              6,
-              RoundingMode.HALF_UP
-            ),
-          };
+          String postcode = null;
+          if (
+            response.getResults() != null &&
+            !response.getResults().isEmpty() &&
+            response.getResults().get(0).getComponents() != null &&
+            response.getResults().get(0).getComponents().getPostcode() != null
+          ) {
+            String digits = response.getResults().get(0).getComponents().getPostcode().replaceAll("\\D", "");
+            if (digits.length() == 8) {
+              postcode = digits;
+            }
+          }
+          return new OpenCageResult(
+            BigDecimal.valueOf(firstPosition.getLat()).setScale(6, RoundingMode.HALF_UP),
+            BigDecimal.valueOf(firstPosition.getLng()).setScale(6, RoundingMode.HALF_UP),
+            postcode
+          );
         }
       }
     } catch (Exception ignored) {
@@ -179,6 +245,8 @@ public class GeocodingService {
     }
     return null;
   }
+
+  public record OpenCageResult(BigDecimal latitude, BigDecimal longitude, String postcode) {}
 
   public record BrasilApiCepResponse(
     String cep,
