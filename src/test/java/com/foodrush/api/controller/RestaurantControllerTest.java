@@ -12,6 +12,7 @@ import com.foodrush.api.dto.request.RestaurantRequestDTO;
 import com.foodrush.api.dto.response.AddressResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
 import com.foodrush.api.service.DeliveryCalculationService;
+import com.foodrush.api.service.RestaurantScheduleService;
 import com.foodrush.api.service.RestaurantService;
 import java.math.BigDecimal;
 import java.security.Principal;
@@ -35,6 +36,9 @@ class RestaurantControllerTest {
 
   @Mock
   private DeliveryCalculationService deliveryCalculationService;
+
+  @Mock
+  private RestaurantScheduleService restaurantScheduleService;
 
   @InjectMocks
   private RestaurantController restaurantController;

@@ -58,6 +58,9 @@ public class Restaurant {
   @Column(name = "is_open", nullable = false)
   private Boolean isOpen = false;
 
+  @Column(name = "auto_schedule_enabled", nullable = false)
+  private Boolean autoScheduleEnabled = false;
+
   @Column(name = "commission_rate", precision = 5, scale = 2, nullable = false)
   private BigDecimal commissionRate = new BigDecimal("10.00");
 
@@ -105,6 +108,7 @@ public class Restaurant {
     BigDecimal longitude,
     Address address,
     Boolean isOpen,
+    Boolean autoScheduleEnabled,
     BigDecimal commissionRate,
     String mpCollectorId,
     String mpAccessToken,
@@ -125,6 +129,7 @@ public class Restaurant {
     this.longitude = longitude;
     this.address = address;
     this.isOpen = isOpen != null ? isOpen : false;
+    this.autoScheduleEnabled = autoScheduleEnabled != null ? autoScheduleEnabled : false;
     this.commissionRate = commissionRate != null ? commissionRate : new BigDecimal("10.00");
     this.mpCollectorId = mpCollectorId;
     this.mpAccessToken = mpAccessToken;
