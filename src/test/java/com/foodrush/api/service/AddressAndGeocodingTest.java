@@ -222,4 +222,56 @@ class AddressAndGeocodingTest {
       .isInstanceOf(BusinessException.class)
       .hasMessage("Endereço não encontrado.");
   }
+
+  @Test
+  @DisplayName("Deve resolver endereço por extenso (sem CEP) diretamente via OpenCage")
+  void shouldResolveFullAddressWithoutCepViaOpenCage() throws Exception {
+    GeocodingService geocodingService = new GeocodingService(
+      restClient,
+      jOpenCageGeocoder
+    );
+
+    AddressRequestDTO requestDTO = new AddressRequestDTO(
+      null,
+      "1578",
+      "Museu",
+      "Avenida Paulista",
+      "Bela Vista",
+      "São Paulo",
+      "SP"
+    );
+
+    assertThat(requestDTO.isCepOrFullAddressValid()).isTrue();
+
+    JOpenCageResponse openCageResponse = mock(JOpenCageResponse.class);
+    JOpenCageLatLng latLng = new JOpenCageLatLng();
+    latLng.setLat(-23.561414);
+    latLng.setLng(-46.655881);
+    when(openCageResponse.getFirstPosition()).thenReturn(latLng);
+    when(jOpenCageGeocoder.forward(any(JOpenCageForwardRequest.class)))
+      .thenReturn(openCageResponse);
+
+    Address resolved = geocodingService.resolveAddress(requestDTO);
+
+    assertThat(resolved.getStreet()).isEqualTo("Avenida Paulista");
+    assertThat(resolved.getNumber()).isEqualTo("1578");
+    assertThat(resolved.getNeighborhood()).isEqualTo("Bela Vista");
+    assertThat(resolved.getCity()).isEqualTo("São Paulo");
+    assertThat(resolved.getState()).isEqualTo("SP");
+    assertThat(resolved.getLatitude()).isEqualByComparingTo("-23.561414");
+    assertThat(resolved.getLongitude()).isEqualByComparingTo("-46.655881");
+  }
+
+  @Test
+  @DisplayName("Deve validar AddressRequestDTO híbrido (rejeitar quando faltam CEP e rua/cidade/UF)")
+  void shouldValidateHybridAddressRequestDto() {
+    AddressRequestDTO invalid = new AddressRequestDTO(null, "100", null, "Rua A", null, null, null);
+    assertThat(invalid.isCepOrFullAddressValid()).isFalse();
+
+    AddressRequestDTO invalidCep = new AddressRequestDTO("123", "100", null);
+    assertThat(invalidCep.isCepOrFullAddressValid()).isFalse();
+
+    AddressRequestDTO validCep = new AddressRequestDTO("01310-100", "100", null);
+    assertThat(validCep.isCepOrFullAddressValid()).isTrue();
+  }
 }
