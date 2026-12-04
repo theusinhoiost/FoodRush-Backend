@@ -54,6 +54,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Restricted Nginx `/storage/` and `/storage` routes (local RustFS Console) to loopback and private network ranges (`127.0.0.1`, `::1`, RFC 1918) with `deny all`.
 
 ### Fixed
+- **Seeded Restaurant Ownership, Mercado Pago Test State & Startup Cache Eviction (`db/migration/V16__reset_mock_accounts_and_restaurants.sql`, `security/SensitiveDataBackfillRunner`):**
+  - Added Flyway migration `V16` assigning dedicated owners to `FoodRush Burger Artesanal` (`restaurante@foodrush.com`, keeping mock images, pre-connected with Mercado Pago test collector ID, and open) and `Pizzaria Bella Napoli` (`pizzaria@foodrush.com`, clean state with no mock images/banner/avatar, disconnected, and closed for S3 bucket upload and OAuth flow testing).
+  - Updated `SensitiveDataBackfillRunner` to automatically clear `restaurants`, `restaurant_menu`, and `users` Redis caches on startup so deploys never serve stale pre-migration payloads.
+
 - **Seeded Order Status Enum Spelling (`db/migration/V15__fix_seeded_canceled_order_status.sql`):**
   - Added Flyway migration `V15` updating the seeded cancelled order status from `CANCELLED` to `CANCELED` to match the `OrderStatus` enum.
 
