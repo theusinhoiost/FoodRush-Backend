@@ -2,13 +2,18 @@ package com.foodrush.api.consumer;
 
 import com.foodrush.api.config.RabbitMQConfig;
 import com.foodrush.api.event.OrderStatusChangedEvent;
+import com.foodrush.api.service.NotificationSseService;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
+@RequiredArgsConstructor
 public class RestaurantOrderConsumer {
+
+    private final NotificationSseService notificationSseService;
 
     /**
      * Consome mensagens da fila do restaurante (ex: order.paid, order.canceled).
@@ -19,7 +24,7 @@ public class RestaurantOrderConsumer {
         log.info("[RESTAURANTE] Pedido {} recebido pelo Restaurante {}. Status atual: {}",
                 event.orderId(), event.restaurantId(), event.newStatus());
 
-        // Aqui, em uma aplicação completa, emitiria um WebSocket (STOMP) para o painel da cozinha (KDS)
+        notificationSseService.notifyRestaurant(event);
     }
 }
 
