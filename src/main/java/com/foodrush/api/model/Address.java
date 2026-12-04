@@ -17,7 +17,7 @@ public class Address {
   @Column(name = "id", updatable = false, nullable = false)
   private UUID id;
 
-  @Column(name = "cep", length = 8, nullable = false)
+  @Column(name = "cep", length = 8)
   private String cep;
 
   @Column(name = "street", length = 150, nullable = false)
