@@ -54,6 +54,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Restricted Nginx `/storage/` and `/storage` routes (local RustFS Console) to loopback and private network ranges (`127.0.0.1`, `::1`, RFC 1918) with `deny all`.
 
 ### Fixed
+- **Seeded Order Status Enum Spelling (`db/migration/V15__fix_seeded_canceled_order_status.sql`):**
+  - Added Flyway migration `V15` updating the seeded cancelled order status from `CANCELLED` to `CANCELED` to match the `OrderStatus` enum.
+
 - **Zero-Downtime AES-256-GCM Encryption Key Rotation on Startup (`security/DataEncryptionService`, `security/SensitiveDataBackfillRunner`):**
   - Added automatic fallback decryption in `DataEncryptionService` using the `JWT_SECRET`-derived AES key when a dedicated `DATA_ENCRYPTION_KEY` is configured after rows were previously encrypted with the fallback key, preventing `AEADBadTagException` startup crashes.
   - Updated `SensitiveDataBackfillRunner` to inspect raw database columns via `JdbcTemplate`, transparently re-encrypt legacy plaintext or fallback-key-encrypted `users.cpf` and `restaurants.mp_access_token`/`mp_refresh_token` rows with the primary `DATA_ENCRYPTION_KEY`, recompute `users.cpf_hash` with the new HMAC key, and isolate per-row errors so startup is never blocked.
