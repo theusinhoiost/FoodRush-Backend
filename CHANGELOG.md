@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Updated Mock Data Seed Migration (`db/migration/V14__update_mock_data_for_new_features.sql`):**
+  - Updated seeded restaurants (`FoodRush Burger Artesanal` and `Pizzaria Bella Napoli`) with test Mercado Pago collector IDs (`mp_connected = TRUE`) so order/checkout flows work out-of-the-box on fresh databases while still allowing real OAuth reconnection.
+  - Added realistic low-stock alert seed examples (`initial_stock`, `stock_quantity`, `low_stock_alert_percent`) and a sample `CANCELLED` order with cancellation audit fields (`cancellation_reason`, `cancelled_by`, `cancelled_at`).
+
 - **Mercado Pago Connect Real OAuth Token Exchange (`service/MercadoPagoOAuthClient`, `service/PaymentService`, `config/MercadoPagoConfiguration`, `dto/response/MercadoPagoOAuthTokenResponseDTO`):**
   - Implemented real Mercado Pago OAuth `POST /oauth/token` authorization code exchange (`grant_type=authorization_code`) and token refresh (`grant_type=refresh_token`) via `MercadoPagoOAuthClient` using Spring `RestClient`.
   - Updated `POST /api/v1/payments/connect/callback` to exchange the OAuth `code` and persist the seller's real `mpAccessToken`, `mpRefreshToken`, and `mpCollectorId` (`user_id`) on the `Restaurant` entity, enabling real Marketplace Split Payments with `application_fee`.
