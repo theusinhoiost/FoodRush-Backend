@@ -205,7 +205,9 @@ public class SecurityConfig {
             "/api/v1/menu-items/**"
           )
           .hasAnyRole("RESTAURANT", "ADMIN")
-          // 6. Fluxo de Pedidos (Criar pedido = CLIENT / Atualizar status = RESTAURANT, COURIER, ADMIN)
+          // 6. Fluxo de Pedidos (Cancelar = CLIENT/RESTAURANT/ADMIN / Criar pedido = CLIENT / Atualizar status = RESTAURANT, COURIER, ADMIN)
+          .requestMatchers(HttpMethod.POST, "/orders/*/cancel", "/api/v1/orders/*/cancel")
+          .hasAnyRole("CLIENT", "RESTAURANT", "ADMIN")
           .requestMatchers(HttpMethod.POST, "/orders/**", "/api/v1/orders/**")
           .hasRole("CLIENT")
           .requestMatchers(HttpMethod.PATCH, "/orders/**", "/api/v1/orders/**")
