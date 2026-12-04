@@ -4,24 +4,30 @@ import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Transparent startup backfill that encrypts legacy plaintext CPF and Mercado Pago OAuth tokens,
- * populates missing cpf_hash blind indexes, and rotates rows encrypted with the JWT_SECRET fallback
- * key to the dedicated DATA_ENCRYPTION_KEY.
+ * populates missing cpf_hash blind indexes, rotates rows encrypted with the JWT_SECRET fallback
+ * key to the dedicated DATA_ENCRYPTION_KEY, and evicts stale Redis caches on boot.
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class SensitiveDataBackfillRunner implements ApplicationRunner {
 
+  private static final List<String> STARTUP_EVICT_CACHES = List.of("restaurants", "restaurant_menu", "users");
+
   private final JdbcTemplate jdbcTemplate;
   private final DataEncryptionService dataEncryptionService;
+  private final ObjectProvider<CacheManager> cacheManagerProvider;
 
   @Override
   @Transactional
@@ -36,6 +42,26 @@ public class SensitiveDataBackfillRunner implements ApplicationRunner {
       }
     } catch (Exception e) {
       log.error("Sensitive data encryption backfill encountered an unexpected error; continuing startup.", e);
+    }
+
+    evictStartupCaches();
+  }
+
+  private void evictStartupCaches() {
+    try {
+      CacheManager cacheManager = cacheManagerProvider.getIfAvailable();
+      if (cacheManager == null) {
+        return;
+      }
+      for (String cacheName : STARTUP_EVICT_CACHES) {
+        Cache cache = cacheManager.getCache(cacheName);
+        if (cache != null) {
+          cache.clear();
+        }
+      }
+      log.info("Evicted startup caches ({}) to ensure fresh post-migration data.", STARTUP_EVICT_CACHES);
+    } catch (Exception e) {
+      log.warn("Could not evict startup caches (continuing startup): {}", e.getMessage());
     }
   }
 
