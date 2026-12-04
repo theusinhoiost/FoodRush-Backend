@@ -1,7 +1,9 @@
 package com.foodrush.api.controller;
 
 import com.foodrush.api.dto.request.MenuItemRequestDTO;
+import com.foodrush.api.dto.request.MenuItemSizeStockUpdateRequestDTO;
 import com.foodrush.api.dto.response.MenuItemResponseDTO;
+import com.foodrush.api.dto.response.MenuItemSizeDetailDTO;
 import com.foodrush.api.service.MenuService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -328,6 +330,22 @@ public class MenuController {
     String email = principal != null ? principal.getName() : null;
     menuService.deleteImage(id, email);
     return ResponseEntity.noContent().build();
+  }
+
+  @PatchMapping("/menu-items/sizes/{sizeId}/stock")
+  @Operation(
+      summary = "Update menu item size stock and low-stock alert threshold",
+      description = "Updates available stock, reference initial stock, and low-stock alert percentage for a menu item size.",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<MenuItemSizeDetailDTO> updateSizeStock(
+      @PathVariable UUID sizeId,
+      @RequestBody @Valid MenuItemSizeStockUpdateRequestDTO dto,
+      Principal principal
+  ) {
+    String email = principal != null ? principal.getName() : null;
+    MenuItemSizeDetailDTO updated = menuService.updateSizeStock(sizeId, dto, email);
+    return ResponseEntity.ok(updated);
   }
 }
 

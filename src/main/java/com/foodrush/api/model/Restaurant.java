@@ -1,5 +1,6 @@
 package com.foodrush.api.model;
 
+import com.foodrush.api.security.EncryptedStringConverter;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -63,9 +64,11 @@ public class Restaurant {
   @Column(name = "mp_collector_id", length = 100)
   private String mpCollectorId;
 
+  @Convert(converter = EncryptedStringConverter.class)
   @Column(name = "mp_access_token", columnDefinition = "TEXT")
   private String mpAccessToken;
 
+  @Convert(converter = EncryptedStringConverter.class)
   @Column(name = "mp_refresh_token", columnDefinition = "TEXT")
   private String mpRefreshToken;
 
@@ -131,6 +134,16 @@ public class Restaurant {
     this.imageKey = imageKey;
     this.bannerKey = bannerKey;
     this.menuItems = menuItems != null ? menuItems : new ArrayList<>();
+  }
+
+  public boolean isMercadoPagoConnected() {
+    return Boolean.TRUE.equals(this.mpConnected);
+  }
+
+  public boolean hasMercadoPagoSplitReady() {
+    return Boolean.TRUE.equals(this.mpConnected)
+        && this.mpAccessToken != null
+        && !this.mpAccessToken.isBlank();
   }
 
   public static class RestaurantBuilder {

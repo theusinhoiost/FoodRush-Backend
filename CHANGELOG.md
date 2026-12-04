@@ -8,6 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Mercado Pago Connect Real OAuth Token Exchange (`service/MercadoPagoOAuthClient`, `service/PaymentService`, `config/MercadoPagoConfiguration`, `dto/response/MercadoPagoOAuthTokenResponseDTO`):**
+  - Implemented real Mercado Pago OAuth `POST /oauth/token` authorization code exchange (`grant_type=authorization_code`) and token refresh (`grant_type=refresh_token`) via `MercadoPagoOAuthClient` using Spring `RestClient`.
+  - Updated `POST /api/v1/payments/connect/callback` to exchange the OAuth `code` and persist the seller's real `mpAccessToken`, `mpRefreshToken`, and `mpCollectorId` (`user_id`) on the `Restaurant` entity, enabling real Marketplace Split Payments with `application_fee`.
+  - Updated `GET /api/v1/payments/connect/authorize-url` to validate `MERCADOPAGO_CLIENT_ID` configuration and URL-encode `redirect_uri`.
+  - Enhanced `POST /api/v1/payments/webhook` to query payment details using the connected restaurant's seller `mpAccessToken` first (with automatic platform fallback), preventing 403/404 errors on split payment webhook lookups.
+  - Enforced mandatory Mercado Pago OAuth connection (`Restaurant.hasMercadoPagoSplitReady()`) before a restaurant can open (`toggleOpenStatus` / `patch`) or accept orders (`OrderService.create`), automatically closing the restaurant (`isOpen = false`) and evicting the `restaurants` cache on Mercado Pago disconnect so all payouts remain 100% automated via split payments.
+  - Preserved presigned `imageUrl` and `bannerUrl` in `PaymentService` connect/disconnect responses (`quickConnectMpAccount`, `connectMpAccount`, `disconnectMpAccount`) so restaurant visual identity images are not cleared on the profile page.
+  - Gated sandbox 1-click quick-connect (`POST /api/v1/payments/connect/quick-connect/{restaurantId}`) behind `MERCADOPAGO_ALLOW_QUICK_CONNECT` (default `false` for production safety) and exposed `allowQuickConnect` via `GET /api/v1/payments/config`.
+- **Configurable Low-Stock Percentage Alerts & Order Cancellation with Automatic Mercado Pago Refund (`db/migration/V12__add_stock_alerts_and_order_cancellation.sql`, `service/MenuService`, `service/OrderService`, `service/PaymentRefundService`):**
+  - Added Flyway migration `V12` adding `initial_stock` and `low_stock_alert_percent` to `menu_item_sizes` and `cancellation_reason`, `cancelled_by`, and `cancelled_at` to `orders`.
+  - Added `PATCH /api/v1/menu-items/sizes/{sizeId}/stock` and exposed `initialStock`, `lowStockAlertPercent`, `stockPercent`, and `lowStock` on `MenuItemSizeDetailDTO`.
+  - Added `POST /api/v1/orders/{id}/cancel` enforcing a 5-minute cancellation window for customers and mandatory cancellation reasons for restaurant owners/admins, automatically restoring ordered size stock and triggering Mercado Pago refunds via `PaymentRefundService`.
+  - Added unit tests in `MercadoPagoOAuthClientTest`, `PaymentServiceTest`, `RestaurantServiceTest`, and `OrderServiceTest` covering OAuth code exchange, error handling, authorize URL generation, split-payment webhook lookup, and mandatory connection enforcement.
+
 - **S3 / Railway Bucket Image Upload & Presigned URLs (`config/S3Config`, `config/StorageProperties`, `service/S3StorageService`, `controller/UserController`, `db/migration/V8__add_image_key_columns.sql`):**
   - Integrated AWS SDK for Java v2 (`software.amazon.awssdk:s3:2.29.52`) configured for S3-compatible Railway Storage Buckets with automatic fallback (`NoOpStorageService`) when storage credentials are not set.
   - Added Flyway migration `V8__add_image_key_columns.sql` introducing `image_key` to `restaurants`, `menu_items`, and `users`.
@@ -23,6 +37,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added Flyway migration `V10__add_banner_key_to_restaurants.sql` introducing `banner_key` / `bannerUrl` for restaurant cover/background images (with seeded mock banners) and REST endpoints `PATCH /api/v1/restaurants/{id}/banner` & `DELETE /api/v1/restaurants/{id}/banner`.
 
 ### Security
+- **Reversible Column Encryption for Mercado Pago OAuth Tokens & User CPF (`security/DataEncryptionService`, `security/EncryptedStringConverter`, `security/SensitiveDataBackfillRunner`, `db/migration/V13__encrypt_sensitive_columns_and_add_cpf_hash.sql`):**
+  - Implemented AES-256-GCM authenticated encryption (12-byte random IV, 128-bit GCM tag, `enc:v1:` prefix) transparently applied via JPA `@AttributeConverter` to `Restaurant.mpAccessToken`, `Restaurant.mpRefreshToken`, and `User.cpf` using dedicated `DATA_ENCRYPTION_KEY`.
+  - Added deterministic HMAC-SHA256 blind-index column `users.cpf_hash` (with `UNIQUE` constraint via Flyway `V13`) to preserve CPF uniqueness checks without storing plaintext CPFs.
+  - Added `SensitiveDataBackfillRunner` to transparently encrypt legacy plaintext rows and populate `cpf_hash` on startup.
+  - Added unit tests in `DataEncryptionServiceTest` verifying AES-256-GCM round-trip, unique IVs, tamper detection, legacy plaintext compatibility, and CPF blind-index hashing.
+
 - **Image Upload & Storage Hardening (`util/ImageValidationUtil`, `service/MenuService`, `service/RestaurantService`, `docker/nginx/nginx.conf`):**
   - Re-encoded uploaded JPEG and PNG images via `ImageIO` (with pre-decode pixel dimension bounds of `4096x4096` / 16 MP to prevent decompression bombs), stripping EXIF/metadata and neutralizing polyglot payloads and corrupt header-only files.
   - Added strict WebP RIFF container validation in `ImageValidationUtil`, rejecting trailing polyglot bytes, unknown chunks, and oversized dimensions while stripping `EXIF` and `XMP ` metadata chunks and clearing `VP8X` metadata flags.

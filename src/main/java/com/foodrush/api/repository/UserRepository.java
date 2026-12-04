@@ -30,6 +30,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
   boolean existsByCpf(String cpf);
 
+  Optional<User> findByCpfHash(String cpfHash);
+
+  boolean existsByCpfHash(String cpfHash);
+
   boolean existsByPhone(String phone);
 
   long countByRole(RoleType role);

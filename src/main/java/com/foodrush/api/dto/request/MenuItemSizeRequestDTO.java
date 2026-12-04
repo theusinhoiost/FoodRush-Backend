@@ -2,6 +2,7 @@ package com.foodrush.api.dto.request;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -26,6 +27,19 @@ public record MenuItemSizeRequestDTO(
     Integer stockQuantity,
 
     @Schema(description = "Whether this size is currently available", defaultValue = "true")
-    Boolean available
-) {}
+    Boolean available,
+
+    @Min(value = 1, message = "Initial stock must be at least 1")
+    @Schema(description = "Reference initial stock used to calculate remaining percentage", example = "25")
+    Integer initialStock,
+
+    @Min(value = 1, message = "Low-stock alert percent must be between 1 and 100")
+    @Max(value = 100, message = "Low-stock alert percent must be between 1 and 100")
+    @Schema(description = "Alert threshold percentage (1-100)", example = "20", defaultValue = "20")
+    Integer lowStockAlertPercent
+) {
+  public MenuItemSizeRequestDTO(String name, BigDecimal price, Integer stockQuantity, Boolean available) {
+    this(name, price, stockQuantity, available, stockQuantity, 20);
+  }
+}
 

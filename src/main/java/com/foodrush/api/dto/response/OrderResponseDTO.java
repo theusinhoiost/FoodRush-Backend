@@ -49,6 +49,52 @@ public record OrderResponseDTO(
     OffsetDateTime updatedAt,
 
     @Schema(description = "Detailed list of all items and options included in the order")
-    List<OrderItemResponseDTO> items
-) {}
+    List<OrderItemResponseDTO> items,
+
+    @Schema(description = "Reason provided when the order was cancelled")
+    String cancellationReason,
+
+    @Schema(description = "Actor who cancelled the order (CLIENT, RESTAURANT, or ADMIN)")
+    String cancelledBy,
+
+    @Schema(description = "Timestamp when the order was cancelled")
+    OffsetDateTime cancelledAt
+) {
+  public OrderResponseDTO(
+      UUID id,
+      UUID customerId,
+      String customerName,
+      UUID restaurantId,
+      String restaurantName,
+      OrderStatus status,
+      BigDecimal subtotal,
+      BigDecimal deliveryFee,
+      BigDecimal total,
+      String deliveryAddress,
+      String idempotencyKey,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      List<OrderItemResponseDTO> items
+  ) {
+    this(
+        id,
+        customerId,
+        customerName,
+        restaurantId,
+        restaurantName,
+        status,
+        subtotal,
+        deliveryFee,
+        total,
+        deliveryAddress,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        items,
+        null,
+        null,
+        null
+    );
+  }
+}
 

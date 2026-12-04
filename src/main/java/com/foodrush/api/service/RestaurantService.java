@@ -127,7 +127,14 @@ public class RestaurantService {
 
     validateRestaurantOwnership(restaurant, authenticatedEmail);
 
-    restaurant.setIsOpen(!restaurant.getIsOpen());
+    boolean opening = !Boolean.TRUE.equals(restaurant.getIsOpen());
+    if (opening && !restaurant.isMercadoPagoConnected()) {
+      throw new BusinessException(
+        "Conecte sua conta do Mercado Pago antes de abrir o restaurante para receber pedidos."
+      );
+    }
+
+    restaurant.setIsOpen(opening);
     Restaurant updated = restaurantRepository.save(restaurant);
     return toDTO(updated);
   }
@@ -257,6 +264,11 @@ public class RestaurantService {
     }
 
     if (dto.isOpen() != null) {
+      if (Boolean.TRUE.equals(dto.isOpen()) && !restaurant.isMercadoPagoConnected()) {
+        throw new BusinessException(
+          "Conecte sua conta do Mercado Pago antes de abrir o restaurante para receber pedidos."
+        );
+      }
       restaurant.setIsOpen(dto.isOpen());
     }
 

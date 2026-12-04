@@ -54,6 +54,9 @@ class OrderServiceTest {
   @Mock
   private OrderEventProducer orderEventProducer;
 
+  @Mock
+  private PaymentRefundService paymentRefundService;
+
   @InjectMocks
   private OrderService orderService;
 
@@ -86,6 +89,8 @@ class OrderServiceTest {
     restaurant.setId(UUID.randomUUID());
     restaurant.setTradeName("Pizzaria Rush");
     restaurant.setIsOpen(true);
+    restaurant.setMpConnected(true);
+    restaurant.setMpAccessToken("APP_USR-seller-token");
     restaurant.setBaseDeliveryFee(new BigDecimal("8.00"));
 
     menuItem = MenuItem.builder()
@@ -390,5 +395,127 @@ class OrderServiceTest {
     assertThat(result).isNotNull();
     assertThat(result.status()).isEqualTo(OrderStatus.CREATED);
     verify(orderRepository).save(any(Order.class));
+  }
+
+  @Test
+  @DisplayName("Should block order creation when restaurant has not connected Mercado Pago")
+  void shouldThrowWhenRestaurantHasNoMercadoPagoConnected() {
+    restaurant.setMpConnected(false);
+    restaurant.setMpAccessToken(null);
+
+    when(userRepository.findById(customer.getId())).thenReturn(Optional.of(customer));
+    when(restaurantRepository.findById(restaurant.getId())).thenReturn(Optional.of(restaurant));
+
+    OrderCreateRequestDTO request = new OrderCreateRequestDTO(
+        customer.getId(),
+        restaurant.getId(),
+        null,
+        null,
+        List.of(new OrderItemRequestDTO(menuItem.getId(), menuItemSize.getId(), 1, List.of()))
+    );
+
+    assertThatThrownBy(() -> orderService.create(request))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("Mercado Pago");
+
+    verify(orderRepository, never()).save(any());
+  }
+
+  @Test
+  @DisplayName("Should allow client to cancel order within 5 minutes, restore stock, and trigger automatic refund")
+  void shouldAllowClientCancelWithinFiveMinutes() {
+    OrderItem orderItem = OrderItem.builder()
+        .id(UUID.randomUUID())
+        .menuItem(menuItem)
+        .size(menuItemSize)
+        .quantity(2)
+        .unitPrice(new BigDecimal("45.00"))
+        .totalPrice(new BigDecimal("90.00"))
+        .build();
+    int initialStock = menuItemSize.getStockQuantity();
+
+    Order order = Order.builder()
+        .id(UUID.randomUUID())
+        .customer(customer)
+        .restaurant(restaurant)
+        .status(OrderStatus.PAID)
+        .subtotal(new BigDecimal("90.00"))
+        .deliveryFee(new BigDecimal("8.00"))
+        .total(new BigDecimal("98.00"))
+        .deliveryAddress("Av Paulista, 1000")
+        .createdAt(OffsetDateTime.now().minusMinutes(2))
+        .items(List.of(orderItem))
+        .build();
+
+    when(orderRepository.findByIdWithDetails(order.getId())).thenReturn(Optional.of(order));
+    when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    OrderResponseDTO response = orderService.cancelOrder(order.getId(), null, customer.getEmail(), false);
+
+    assertThat(response.status()).isEqualTo(OrderStatus.CANCELED);
+    assertThat(response.cancelledBy()).isEqualTo("CLIENT");
+    assertThat(response.cancellationReason()).contains("5 minutos");
+    assertThat(menuItemSize.getStockQuantity()).isEqualTo(initialStock + 2);
+    verify(paymentRefundService, times(1)).refundOrCancelOrderPayment(order);
+    verify(orderEventProducer, times(1)).publishStatusChanged(any(OrderStatusChangedEvent.class));
+  }
+
+  @Test
+  @DisplayName("Should reject client cancellation after 5 minutes")
+  void shouldRejectClientCancelAfterFiveMinutes() {
+    Order order = Order.builder()
+        .id(UUID.randomUUID())
+        .customer(customer)
+        .restaurant(restaurant)
+        .status(OrderStatus.PAID)
+        .createdAt(OffsetDateTime.now().minusMinutes(6))
+        .items(List.of())
+        .build();
+
+    when(orderRepository.findByIdWithDetails(order.getId())).thenReturn(Optional.of(order));
+
+    assertThatThrownBy(() -> orderService.cancelOrder(order.getId(), "Mudei de ideia", customer.getEmail(), false))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("5 minutos");
+
+    verify(paymentRefundService, never()).refundOrCancelOrderPayment(any());
+  }
+
+  @Test
+  @DisplayName("Should require reason when restaurant cancels an order and refund automatically when reason is given")
+  void shouldRequireReasonForRestaurantCancelAndRefund() {
+    User owner = new User();
+    owner.setId(UUID.randomUUID());
+    owner.setEmail("dono@pizzaria.com");
+    restaurant.setOwner(owner);
+
+    Order order = Order.builder()
+        .id(UUID.randomUUID())
+        .customer(customer)
+        .restaurant(restaurant)
+        .status(OrderStatus.PREPARING)
+        .subtotal(new BigDecimal("45.00"))
+        .deliveryFee(new BigDecimal("8.00"))
+        .total(new BigDecimal("53.00"))
+        .deliveryAddress("Av Paulista, 1000")
+        .createdAt(OffsetDateTime.now().minusMinutes(15))
+        .items(List.of())
+        .build();
+
+    when(orderRepository.findByIdWithDetails(order.getId())).thenReturn(Optional.of(order));
+    when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+    assertThatThrownBy(() -> orderService.cancelOrder(order.getId(), "   ", owner.getEmail(), false))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("motivo");
+
+    OrderResponseDTO response = orderService.cancelOrder(
+        order.getId(), "Faltou queijo mussarela no estoque", owner.getEmail(), false
+    );
+
+    assertThat(response.status()).isEqualTo(OrderStatus.CANCELED);
+    assertThat(response.cancelledBy()).isEqualTo("RESTAURANT");
+    assertThat(response.cancellationReason()).isEqualTo("Faltou queijo mussarela no estoque");
+    verify(paymentRefundService, times(1)).refundOrCancelOrderPayment(order);
   }
 }

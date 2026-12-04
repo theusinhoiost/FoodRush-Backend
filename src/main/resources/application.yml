@@ -87,11 +87,16 @@ mercadopago:
   redirect-uri: ${MERCADOPAGO_REDIRECT_URI:https://food-rush-web.vercel.app/profile}
   webhook-secret: ${MERCADOPAGO_WEBHOOK_SECRET:}
   notification-url: ${MERCADOPAGO_NOTIFICATION_URL:}
+  allow-quick-connect: ${MERCADOPAGO_ALLOW_QUICK_CONNECT:false}
 
 jwt:
   secret: ${JWT_SECRET:minhasenhasecretasuperseguraparajwtfoodrushapi2026jwtkeyhs512secretkey512bitsminimo}
   access-expiration: ${JWT_ACCESS_EXPIRATION:900000}
   refresh-expiration: ${JWT_REFRESH_EXPIRATION:604800000}
+
+security:
+  encryption:
+    key: ${DATA_ENCRYPTION_KEY:}
 
 cors:
   allowed-origin-patterns: ${CORS_ALLOWED_ORIGIN_PATTERNS:http://localhost:*,http://127.0.0.1:*,https://food-rush-web.vercel.app,https://*.vercel.app,https://foodrush-backend-production-b263bc5d.up.railway.app}

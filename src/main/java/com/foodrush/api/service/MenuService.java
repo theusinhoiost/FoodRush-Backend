@@ -4,6 +4,7 @@ import com.foodrush.api.dto.request.ComplementGroupRequestDTO;
 import com.foodrush.api.dto.request.ComplementItemRequestDTO;
 import com.foodrush.api.dto.request.MenuItemRequestDTO;
 import com.foodrush.api.dto.request.MenuItemSizeRequestDTO;
+import com.foodrush.api.dto.request.MenuItemSizeStockUpdateRequestDTO;
 import com.foodrush.api.dto.response.ComplementGroupDetailDTO;
 import com.foodrush.api.dto.response.ComplementItemDetailDTO;
 import com.foodrush.api.dto.response.MenuItemResponseDTO;
@@ -11,6 +12,7 @@ import com.foodrush.api.dto.response.MenuItemSizeDetailDTO;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.*;
 import com.foodrush.api.repository.MenuItemRepository;
+import com.foodrush.api.repository.MenuItemSizeRepository;
 import com.foodrush.api.repository.RestaurantRepository;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,6 +31,7 @@ public class MenuService {
   private static final String STORAGE_FOLDER = "menu-items";
 
   private final MenuItemRepository menuItemRepository;
+  private final MenuItemSizeRepository menuItemSizeRepository;
   private final RestaurantRepository restaurantRepository;
   private final StorageService storageService;
 
@@ -81,11 +84,18 @@ public class MenuService {
 
     if (dto.sizes() != null) {
       for (MenuItemSizeRequestDTO sizeDTO : dto.sizes()) {
+        int qty = sizeDTO.stockQuantity() != null ? sizeDTO.stockQuantity() : 0;
+        int initialStock = sizeDTO.initialStock() != null && sizeDTO.initialStock() > 0
+            ? sizeDTO.initialStock()
+            : Math.max(qty, 1);
+        int alertPercent = sizeDTO.lowStockAlertPercent() != null ? sizeDTO.lowStockAlertPercent() : 20;
         MenuItemSize size = MenuItemSize.builder()
             .menuItem(menuItem)
             .name(sizeDTO.name())
             .price(sizeDTO.price())
-            .stockQuantity(sizeDTO.stockQuantity())
+            .stockQuantity(qty)
+            .initialStock(initialStock)
+            .lowStockAlertPercent(alertPercent)
             .available(sizeDTO.available() != null ? sizeDTO.available() : true)
             .build();
         menuItem.getSizes().add(size);
@@ -214,11 +224,49 @@ public class MenuService {
     }
   }
 
+  @CacheEvict(value = "restaurant_menu", allEntries = true)
+  @Transactional
+  public MenuItemSizeDetailDTO updateSizeStock(
+      UUID sizeId,
+      MenuItemSizeStockUpdateRequestDTO dto,
+      String authenticatedEmail
+  ) {
+    MenuItemSize size = menuItemSizeRepository.findById(sizeId)
+        .orElseThrow(() -> new BusinessException("Menu item size not found with ID: " + sizeId));
+
+    validateRestaurantOwnership(size.getMenuItem().getRestaurant(), authenticatedEmail);
+
+    size.setStockQuantity(dto.stockQuantity());
+    if (dto.initialStock() != null && dto.initialStock() > 0) {
+      size.setInitialStock(dto.initialStock());
+    } else if (size.getInitialStock() == null || dto.stockQuantity() > size.getInitialStock()) {
+      size.setInitialStock(Math.max(dto.stockQuantity(), 1));
+    }
+    if (dto.lowStockAlertPercent() != null) {
+      size.setLowStockAlertPercent(dto.lowStockAlertPercent());
+    }
+
+    MenuItemSize saved = menuItemSizeRepository.save(size);
+    return toSizeDTO(saved);
+  }
+
+  private MenuItemSizeDetailDTO toSizeDTO(MenuItemSize s) {
+    return new MenuItemSizeDetailDTO(
+        s.getId(),
+        s.getName(),
+        s.getPrice(),
+        s.getStockQuantity(),
+        s.getInitialStock(),
+        s.getLowStockAlertPercent(),
+        s.getStockPercent(),
+        s.isLowStock(),
+        s.getAvailable()
+    );
+  }
+
   public MenuItemResponseDTO toDTO(MenuItem item) {
     List<MenuItemSizeDetailDTO> sizeDTOs = item.getSizes() != null
-        ? item.getSizes().stream().map(s -> new MenuItemSizeDetailDTO(
-            s.getId(), s.getName(), s.getPrice(), s.getStockQuantity(), s.getAvailable()
-        )).toList()
+        ? item.getSizes().stream().map(this::toSizeDTO).toList()
         : List.of();
 
     List<ComplementGroupDetailDTO> groupDTOs = item.getComplementGroups() != null
