@@ -73,4 +73,24 @@ class DataEncryptionServiceTest {
     assertThat(dbValue).startsWith(DataEncryptionService.CIPHER_PREFIX);
     assertThat(converter.convertToEntityAttribute(dbValue)).isEqualTo("52998224725");
   }
+
+  @Test
+  @DisplayName("Should transparently decrypt values encrypted with JWT_SECRET fallback and flag them for re-encryption")
+  void shouldRotateFromJwtFallbackKeyToDedicatedEncryptionKey() {
+    String jwtSecret = "railway-shared-jwt-secret-2026";
+    String dedicatedKey = "new-dedicated-railway-data-encryption-key-2026";
+
+    DataEncryptionService legacyFallbackService = new DataEncryptionService("", jwtSecret);
+    String legacyCiphertext = legacyFallbackService.encrypt("52998224725");
+
+    DataEncryptionService rotatedService = new DataEncryptionService(dedicatedKey, jwtSecret);
+
+    assertThat(rotatedService.needsReEncryption(legacyCiphertext)).isTrue();
+    assertThat(rotatedService.decrypt(legacyCiphertext)).isEqualTo("52998224725");
+
+    String rotatedCiphertext = rotatedService.encrypt(rotatedService.decrypt(legacyCiphertext));
+    assertThat(rotatedService.needsReEncryption(rotatedCiphertext)).isFalse();
+    assertThat(rotatedService.decrypt(rotatedCiphertext)).isEqualTo("52998224725");
+    assertThat(rotatedService.needsReEncryption("52998224725")).isTrue();
+  }
 }
