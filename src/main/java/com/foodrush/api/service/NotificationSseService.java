@@ -5,7 +5,9 @@ import com.foodrush.api.enums.OrderStatus;
 import com.foodrush.api.enums.RoleType;
 import com.foodrush.api.event.OrderStatusChangedEvent;
 import com.foodrush.api.model.Restaurant;
+import com.foodrush.api.model.User;
 import com.foodrush.api.repository.RestaurantRepository;
+import com.foodrush.api.repository.UserRepository;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -16,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,15 @@ public class NotificationSseService {
   private static final long SSE_TIMEOUT_MS = 30L * 60L * 1000L; // 30 minutes
 
   private final RestaurantRepository restaurantRepository;
+
+  @Autowired(required = false)
+  private WebPushService webPushService;
+
+  @Autowired(required = false)
+  private WhatsAppNotificationService whatsAppNotificationService;
+
+  @Autowired(required = false)
+  private UserRepository userRepository;
 
   private final Map<UUID, CopyOnWriteArrayList<SseEmitter>> emittersByUser =
       new ConcurrentHashMap<>();
@@ -76,6 +88,8 @@ public class NotificationSseService {
 
   public void sendToUser(UUID userId, NotificationEventDTO payload) {
     if (userId == null) return;
+    dispatchWebPush(userId, payload);
+
     List<SseEmitter> emitters = emittersByUser.get(userId);
     if (emitters == null || emitters.isEmpty()) return;
 
@@ -118,6 +132,7 @@ public class NotificationSseService {
     );
 
     sendToUser(event.customerId(), dto);
+    dispatchCustomerWhatsApp(event.customerId(), title, message);
   }
 
   @Transactional(readOnly = true)
@@ -154,6 +169,7 @@ public class NotificationSseService {
     );
 
     sendToUser(ownerId, dto);
+    dispatchRestaurantWhatsApp(restaurant, title, message);
     for (UUID adminId : adminSubscribers) {
       if (!adminId.equals(ownerId)) {
         sendToUser(adminId, dto);
@@ -182,6 +198,42 @@ public class NotificationSseService {
 
     for (UUID courierId : courierSubscribers) {
       sendToUser(courierId, dto);
+    }
+  }
+
+  private void dispatchWebPush(UUID userId, NotificationEventDTO payload) {
+    if (webPushService == null || !webPushService.isEnabled()) return;
+    try {
+      webPushService.sendToUser(userId, payload);
+    } catch (Exception ex) {
+      log.warn("Falha ao disparar Web Push para userId={}: {}", userId, ex.getMessage());
+    }
+  }
+
+  private void dispatchCustomerWhatsApp(UUID customerId, String title, String message) {
+    if (whatsAppNotificationService == null || !whatsAppNotificationService.isConfigured() || userRepository == null) {
+      return;
+    }
+    try {
+      userRepository.findById(customerId).map(User::getPhone).ifPresent(phone ->
+          whatsAppNotificationService.sendText(phone, "*FoodRush* — " + title + "\n" + message)
+      );
+    } catch (Exception ex) {
+      log.warn("Falha ao disparar WhatsApp para cliente {}: {}", customerId, ex.getMessage());
+    }
+  }
+
+  private void dispatchRestaurantWhatsApp(Restaurant restaurant, String title, String message) {
+    if (whatsAppNotificationService == null || !whatsAppNotificationService.isConfigured() || restaurant == null) {
+      return;
+    }
+    try {
+      String phone = restaurant.getOwner() != null ? restaurant.getOwner().getPhone() : null;
+      if (phone != null && !phone.isBlank()) {
+        whatsAppNotificationService.sendText(phone, "*FoodRush Parceiro* — " + title + "\n" + message);
+      }
+    } catch (Exception ex) {
+      log.warn("Falha ao disparar WhatsApp para restaurante {}: {}", restaurant.getId(), ex.getMessage());
     }
   }
 
