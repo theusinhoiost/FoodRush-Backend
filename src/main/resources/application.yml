@@ -117,3 +117,15 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+
+app:
+  webpush:
+    public-key: ${VAPID_PUBLIC_KEY:}
+    private-key: ${VAPID_PRIVATE_KEY:}
+    subject: ${VAPID_SUBJECT:mailto:suporte@foodrush.com.br}
+  whatsapp:
+    provider: ${WHATSAPP_PROVIDER:none} # none | evolution | meta
+    api-url: ${WHATSAPP_API_URL:}
+    api-token: ${WHATSAPP_API_TOKEN:}
+    instance: ${WHATSAPP_INSTANCE:foodrush}
+    phone-number-id: ${WHATSAPP_PHONE_NUMBER_ID:}

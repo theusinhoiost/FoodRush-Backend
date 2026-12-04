@@ -1,12 +1,15 @@
 package com.foodrush.api.controller;
 
+import com.foodrush.api.dto.request.ForgotPasswordRequestDTO;
 import com.foodrush.api.dto.request.LoginRequestDTO;
 import com.foodrush.api.dto.request.RefreshTokenRequestDTO;
+import com.foodrush.api.dto.request.ResetPasswordRequestDTO;
 import com.foodrush.api.dto.request.UserRequestDTO;
 import com.foodrush.api.dto.response.AuthResponseDTO;
 import com.foodrush.api.dto.response.UserResponseDTO;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.security.JwtTokenProvider;
+import com.foodrush.api.service.PasswordResetService;
 import com.foodrush.api.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -15,6 +18,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import java.util.Map;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -34,15 +39,27 @@ public class AuthController {
   private final AuthenticationManager authenticationManager;
   private final JwtTokenProvider tokenProvider;
   private final UserService userService;
+  private final PasswordResetService passwordResetService;
+
+  @Autowired
+  public AuthController(
+    AuthenticationManager authenticationManager,
+    JwtTokenProvider tokenProvider,
+    UserService userService,
+    PasswordResetService passwordResetService
+  ) {
+    this.authenticationManager = authenticationManager;
+    this.tokenProvider = tokenProvider;
+    this.userService = userService;
+    this.passwordResetService = passwordResetService;
+  }
 
   public AuthController(
     AuthenticationManager authenticationManager,
     JwtTokenProvider tokenProvider,
     UserService userService
   ) {
-    this.authenticationManager = authenticationManager;
-    this.tokenProvider = tokenProvider;
-    this.userService = userService;
+    this(authenticationManager, tokenProvider, userService, null);
   }
 
   @PostMapping("/register")
@@ -178,6 +195,32 @@ public class AuthController {
 
     return ResponseEntity.ok(
       new AuthResponseDTO(newAccessToken, requestDTO.refreshToken())
+    );
+  }
+
+  @PostMapping("/forgot-password")
+  @Operation(
+    summary = "Request a 6-digit password recovery code via WhatsApp",
+    description = "Generates a temporary 6-digit OTP code (valid for 10 minutes) and sends it to the user's registered WhatsApp number. Always returns a generic confirmation message to prevent account enumeration."
+  )
+  public ResponseEntity<Map<String, String>> forgotPassword(
+    @RequestBody @Valid ForgotPasswordRequestDTO dto
+  ) {
+    String message = passwordResetService.requestReset(dto.identifier());
+    return ResponseEntity.ok(Map.of("message", message));
+  }
+
+  @PostMapping("/reset-password")
+  @Operation(
+    summary = "Reset password using the 6-digit WhatsApp OTP code",
+    description = "Validates the 6-digit code sent via WhatsApp and updates the user's password."
+  )
+  public ResponseEntity<Map<String, String>> resetPassword(
+    @RequestBody @Valid ResetPasswordRequestDTO dto
+  ) {
+    passwordResetService.confirmReset(dto.identifier(), dto.code(), dto.newPassword());
+    return ResponseEntity.ok(
+      Map.of("message", "Senha redefinida com sucesso! Você já pode fazer login.")
     );
   }
 }
