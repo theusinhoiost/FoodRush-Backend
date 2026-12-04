@@ -12,6 +12,7 @@ import com.foodrush.api.repository.UserRepository;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.access.AccessDeniedException;
@@ -31,6 +32,7 @@ public class RestaurantService {
   private final UserRepository userRepository;
   private final GeocodingService geocodingService;
   private final StorageService storageService;
+  private RestaurantScheduleService restaurantScheduleService;
 
   public RestaurantService(
     RestaurantRepository restaurantRepository,
@@ -42,6 +44,11 @@ public class RestaurantService {
     this.userRepository = userRepository;
     this.geocodingService = geocodingService;
     this.storageService = storageService;
+  }
+
+  @Autowired(required = false)
+  public void setRestaurantScheduleService(RestaurantScheduleService restaurantScheduleService) {
+    this.restaurantScheduleService = restaurantScheduleService;
   }
 
   public RestaurantResponseDTO create(RestaurantRequestDTO dto) {
@@ -369,6 +376,11 @@ public class RestaurantService {
     String bannerUrl = storageService != null
       ? storageService.generatePresignedUrl(restaurant.getBannerKey())
       : null;
+
+    if (restaurantScheduleService != null) {
+      var eval = restaurantScheduleService.evaluateOpenStatus(restaurant);
+      return RestaurantResponseDTO.fromEntity(restaurant, imageUrl, bannerUrl, eval.open(), eval.closedReason());
+    }
     return RestaurantResponseDTO.fromEntity(restaurant, imageUrl, bannerUrl);
   }
 

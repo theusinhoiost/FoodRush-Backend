@@ -75,20 +75,65 @@ public record RestaurantResponseDTO(
     description = "Temporary presigned URL for the restaurant background banner/cover image",
     example = "https://storage.railway.app/bucket/restaurant-banners/bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1/banner.webp"
   )
-  String bannerUrl
+  String bannerUrl,
+
+  @Schema(
+    description = "Whether the restaurant uses automatic weekly operating hours",
+    example = "true"
+  )
+  Boolean autoScheduleEnabled,
+
+  @Schema(
+    description = "Optional human-readable reason when the restaurant is closed (e.g., scheduled holiday or outside hours)",
+    example = "Fechado de 24/12/2026 até 26/12/2026 (Recesso de Natal)"
+  )
+  String closedReason
 ) implements Serializable {
+  public RestaurantResponseDTO(
+    UUID id,
+    UUID ownerId,
+    String tradeName,
+    String cnpj,
+    BigDecimal baseDeliveryFee,
+    BigDecimal latitude,
+    BigDecimal longitude,
+    AddressResponseDTO address,
+    Boolean isOpen,
+    BigDecimal commissionRate,
+    Boolean mpConnected,
+    String mpCollectorId,
+    String imageUrl,
+    String bannerUrl
+  ) {
+    this(
+      id, ownerId, tradeName, cnpj, baseDeliveryFee, latitude, longitude,
+      address, isOpen, commissionRate, mpConnected, mpCollectorId,
+      imageUrl, bannerUrl, false, null
+    );
+  }
+
   public static RestaurantResponseDTO fromEntity(Restaurant restaurant) {
-    return fromEntity(restaurant, null, null);
+    return fromEntity(restaurant, null, null, restaurant.getIsOpen(), null);
   }
 
   public static RestaurantResponseDTO fromEntity(Restaurant restaurant, String imageUrl) {
-    return fromEntity(restaurant, imageUrl, null);
+    return fromEntity(restaurant, imageUrl, null, restaurant.getIsOpen(), null);
   }
 
   public static RestaurantResponseDTO fromEntity(
     Restaurant restaurant,
     String imageUrl,
     String bannerUrl
+  ) {
+    return fromEntity(restaurant, imageUrl, bannerUrl, restaurant.getIsOpen(), null);
+  }
+
+  public static RestaurantResponseDTO fromEntity(
+    Restaurant restaurant,
+    String imageUrl,
+    String bannerUrl,
+    Boolean effectiveIsOpen,
+    String closedReason
   ) {
     return new RestaurantResponseDTO(
       restaurant.getId(),
@@ -99,12 +144,14 @@ public record RestaurantResponseDTO(
       restaurant.getLatitude(),
       restaurant.getLongitude(),
       restaurant.getAddress() != null ? AddressResponseDTO.fromEntity(restaurant.getAddress()) : null,
-      restaurant.getIsOpen(),
+      effectiveIsOpen != null ? effectiveIsOpen : restaurant.getIsOpen(),
       restaurant.getCommissionRate() != null ? restaurant.getCommissionRate() : new BigDecimal("10.00"),
       Boolean.TRUE.equals(restaurant.getMpConnected()),
       restaurant.getMpCollectorId(),
       imageUrl,
-      bannerUrl
+      bannerUrl,
+      Boolean.TRUE.equals(restaurant.getAutoScheduleEnabled()),
+      closedReason
     );
   }
 }

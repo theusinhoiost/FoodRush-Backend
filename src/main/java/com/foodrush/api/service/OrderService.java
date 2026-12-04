@@ -23,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -43,6 +44,9 @@ public class OrderService {
   private final OrderEventProducer orderEventProducer;
   private final DeliveryCalculationService deliveryCalculationService;
   private final PaymentRefundService paymentRefundService;
+
+  @Autowired(required = false)
+  private RestaurantScheduleService restaurantScheduleService;
 
   @Transactional
   public OrderResponseDTO create(OrderCreateRequestDTO dto) {
@@ -71,7 +75,15 @@ public class OrderService {
     Restaurant restaurant = restaurantRepository.findById(dto.restaurantId())
         .orElseThrow(() -> new BusinessException("Restaurant not found with ID: " + dto.restaurantId()));
 
-    if (!Boolean.TRUE.equals(restaurant.getIsOpen())) {
+    if (restaurantScheduleService != null) {
+      var eval = restaurantScheduleService.evaluateOpenStatus(restaurant);
+      if (!eval.open()) {
+        String detail = eval.closedReason() != null
+            ? "Cannot place order: " + eval.closedReason()
+            : "Cannot place order: Restaurant is currently closed";
+        throw new BusinessException(detail);
+      }
+    } else if (!Boolean.TRUE.equals(restaurant.getIsOpen())) {
       throw new BusinessException("Cannot place order: Restaurant is currently closed");
     }
 
