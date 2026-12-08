@@ -2,13 +2,18 @@ package com.foodrush.api.service;
 
 import com.foodrush.api.dto.request.RestaurantPatchRequestDTO;
 import com.foodrush.api.dto.request.RestaurantRequestDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.enums.BillingModel;
+import com.foodrush.api.enums.SubscriptionStatus;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Address;
 import com.foodrush.api.model.Restaurant;
 import com.foodrush.api.model.User;
 import com.foodrush.api.repository.RestaurantRepository;
 import com.foodrush.api.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -96,6 +101,10 @@ public class RestaurantService {
       .longitude(resolvedAddress.getLongitude())
       .address(resolvedAddress)
       .isOpen(false)
+      .billingModel(BillingModel.COMMISSION)
+      .monthlyFee(new BigDecimal("99.90"))
+      .subscriptionStatus(SubscriptionStatus.TRIAL)
+      .subscriptionExpiresAt(OffsetDateTime.now().plusDays(30))
       .build();
 
     Restaurant savedRestaurant = restaurantRepository.save(restaurant);
@@ -110,6 +119,23 @@ public class RestaurantService {
       .stream()
       .map(this::toDTO)
       .collect(Collectors.toList());
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<RestaurantResponseDTO> findAllPaged(int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+      restaurantRepository
+        .findAll(
+          org.springframework.data.domain.PageRequest.of(
+            safePage,
+            safeSize,
+            org.springframework.data.domain.Sort.by("tradeName").ascending()
+          )
+        )
+        .map(this::toDTO)
+    );
   }
 
   @Cacheable(value = "restaurants", key = "#id")

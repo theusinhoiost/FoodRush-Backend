@@ -1,5 +1,6 @@
 package com.foodrush.api.dto.response;
 
+import com.foodrush.api.enums.OrderPaymentMethod;
 import com.foodrush.api.enums.OrderStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -58,8 +59,56 @@ public record OrderResponseDTO(
     String cancelledBy,
 
     @Schema(description = "Timestamp when the order was cancelled")
-    OffsetDateTime cancelledAt
+    OffsetDateTime cancelledAt,
+
+    @Schema(description = "Payment method chosen by the customer")
+    OrderPaymentMethod paymentMethod,
+
+    @Schema(description = "Bill value the customer needs change for when paying with cash on delivery")
+    BigDecimal changeFor
 ) {
+  public OrderResponseDTO(
+      UUID id,
+      UUID customerId,
+      String customerName,
+      UUID restaurantId,
+      String restaurantName,
+      OrderStatus status,
+      BigDecimal subtotal,
+      BigDecimal deliveryFee,
+      BigDecimal total,
+      String deliveryAddress,
+      String idempotencyKey,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      List<OrderItemResponseDTO> items,
+      String cancellationReason,
+      String cancelledBy,
+      OffsetDateTime cancelledAt
+  ) {
+    this(
+        id,
+        customerId,
+        customerName,
+        restaurantId,
+        restaurantName,
+        status,
+        subtotal,
+        deliveryFee,
+        total,
+        deliveryAddress,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        items,
+        cancellationReason,
+        cancelledBy,
+        cancelledAt,
+        OrderPaymentMethod.ONLINE,
+        null
+    );
+  }
+
   public OrderResponseDTO(
       UUID id,
       UUID customerId,
@@ -93,6 +142,8 @@ public record OrderResponseDTO(
         items,
         null,
         null,
+        null,
+        OrderPaymentMethod.ONLINE,
         null
     );
   }

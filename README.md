@@ -19,8 +19,11 @@ RESTful food delivery API (**FoodRush**), built with **Java 25** and **Spring Bo
   - JSON Web Token — JJWT `0.12.6` (`jjwt-api`, `jjwt-impl`, `jjwt-jackson`) with `HS512` signature and `BCrypt` password hashing
 - **API Documentation (OpenAPI / Swagger):**
   - SpringDoc OpenAPI `2.8.5` (`springdoc-openapi-starter-webmvc-ui`) with HTTP Bearer JWT authentication support
-- **Payment Processing (Mercado Pago):**
-  - Mercado Pago Official Java SDK `3.7.0` (`com.mercadopago:sdk-java`) for Checkout Transparente (Pix instant payments, QR code generation, and automated Webhook / IPN processing)
+- **Payment Processing (Mercado Pago & Pay on Delivery):**
+  - Mercado Pago Official Java SDK `3.7.0` (`com.mercadopago:sdk-java`) for Checkout Transparente (Pix instant payments, Credit Card, Split Payments via OAuth, and automated Webhook / IPN processing)
+  - Support for Pay on Delivery (`CASH_ON_DELIVERY` with change validation and `CARD_ON_DELIVERY`) and Hybrid Restaurant Billing (`COMMISSION` vs. `SUBSCRIPTION` monthly Pix with automatic 30-day free trial)
+- **Notifications & Password Recovery:**
+  - Real-time Server-Sent Events (SSE), Web Push (VAPID via `nl.martijndwars:web-push`), and WhatsApp notifications (`evolution` / `meta` / `none` fallback) including 6-digit WhatsApp OTP password reset
 - **Object Storage (Railway Bucket / S3):**
   - AWS SDK for Java v2 (`software.amazon.awssdk:s3`) for S3-compatible image uploads (restaurants, menu items, and user avatars) with magic-byte validation and temporary presigned GET URLs
 - **Validation & Error Handling:**
