@@ -22,6 +22,9 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,6 +42,16 @@ public class AdminService {
     return restaurantRepository.findAll().stream()
         .map(this::toRestaurantDTO)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<AdminRestaurantResponseDTO> getRestaurantsPaged(int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    Page<AdminRestaurantResponseDTO> result = restaurantRepository
+        .findAll(PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "tradeName")))
+        .map(this::toRestaurantDTO);
+    return PageResponseDTO.from(result);
   }
 
   @Transactional
@@ -101,16 +114,31 @@ public class AdminService {
   @Transactional(readOnly = true)
   public List<AdminUserResponseDTO> getAllUsers() {
     return userRepository.findAll().stream()
-        .map(u -> new AdminUserResponseDTO(
-            u.getId(),
-            u.getName(),
-            u.getEmail(),
-            u.getPhone(),
-            u.getCpf(),
-            u.getRole(),
-            Boolean.TRUE.equals(u.getActive())
-        ))
+        .map(this::toUserDTO)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<AdminUserResponseDTO> getUsersPaged(int page, int size, RoleType role) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "name"));
+    Page<User> usersPage = role != null
+        ? userRepository.findAllByRole(role, pageable)
+        : userRepository.findAll(pageable);
+    return PageResponseDTO.from(usersPage.map(this::toUserDTO));
+  }
+
+  private AdminUserResponseDTO toUserDTO(User u) {
+    return new AdminUserResponseDTO(
+        u.getId(),
+        u.getName(),
+        u.getEmail(),
+        u.getPhone(),
+        u.getCpf(),
+        u.getRole(),
+        Boolean.TRUE.equals(u.getActive())
+    );
   }
 
   @Transactional

@@ -2,6 +2,7 @@ package com.foodrush.api.service;
 
 import com.foodrush.api.dto.request.RestaurantPatchRequestDTO;
 import com.foodrush.api.dto.request.RestaurantRequestDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
 import com.foodrush.api.enums.BillingModel;
 import com.foodrush.api.enums.SubscriptionStatus;
@@ -118,6 +119,23 @@ public class RestaurantService {
       .stream()
       .map(this::toDTO)
       .collect(Collectors.toList());
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<RestaurantResponseDTO> findAllPaged(int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+      restaurantRepository
+        .findAll(
+          org.springframework.data.domain.PageRequest.of(
+            safePage,
+            safeSize,
+            org.springframework.data.domain.Sort.by("tradeName").ascending()
+          )
+        )
+        .map(this::toDTO)
+    );
   }
 
   @Cacheable(value = "restaurants", key = "#id")

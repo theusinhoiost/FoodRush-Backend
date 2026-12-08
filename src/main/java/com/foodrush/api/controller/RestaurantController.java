@@ -6,6 +6,7 @@ import com.foodrush.api.dto.request.RestaurantRequestDTO;
 import com.foodrush.api.dto.request.RestaurantScheduleRequestDTO;
 import com.foodrush.api.dto.response.DeliveryFeeEstimateResponseDTO;
 import com.foodrush.api.dto.response.RestaurantClosureResponseDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
 import com.foodrush.api.dto.response.RestaurantScheduleResponseDTO;
 import com.foodrush.api.service.DeliveryCalculationService;
@@ -132,6 +133,18 @@ public class RestaurantController {
   public ResponseEntity<List<RestaurantResponseDTO>> findAll() {
     List<RestaurantResponseDTO> restaurants = restaurantService.findAll();
     return ResponseEntity.ok(restaurants);
+  }
+
+  @GetMapping("/paged")
+  @Operation(
+    summary = "List restaurants (paginated)",
+    description = "Retrieves a paginated list of registered restaurants sorted alphabetically by trade name."
+  )
+  public ResponseEntity<PageResponseDTO<RestaurantResponseDTO>> findAllPaged(
+    @RequestParam(defaultValue = "0") int page,
+    @RequestParam(defaultValue = "20") int size
+  ) {
+    return ResponseEntity.ok(restaurantService.findAllPaged(page, size));
   }
 
   @GetMapping("/{id}")

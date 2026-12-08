@@ -4,6 +4,7 @@ import com.foodrush.api.dto.request.OrderCancelRequestDTO;
 import com.foodrush.api.dto.request.OrderCreateRequestDTO;
 import com.foodrush.api.dto.request.OrderStatusUpdateRequestDTO;
 import com.foodrush.api.dto.response.OrderResponseDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.enums.OrderStatus;
 import com.foodrush.api.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -250,6 +251,33 @@ public class OrderController {
     String reason = dto != null ? dto.reason() : null;
     OrderResponseDTO response = orderService.cancelOrder(id, reason, email, isAdmin);
     return ResponseEntity.ok(response);
+  }
+
+  @GetMapping("/customer/{customerId}/paged")
+  @Operation(
+      summary = "List customer orders (paginated)",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<PageResponseDTO<OrderResponseDTO>> findAllByCustomerPaged(
+      @PathVariable UUID customerId,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size
+  ) {
+    return ResponseEntity.ok(orderService.findAllByCustomerIdPaged(customerId, page, size));
+  }
+
+  @GetMapping("/restaurant/{restaurantId}/paged")
+  @Operation(
+      summary = "List restaurant KDS orders by status (paginated)",
+      security = @SecurityRequirement(name = "bearerAuth")
+  )
+  public ResponseEntity<PageResponseDTO<OrderResponseDTO>> findAllByRestaurantPaged(
+      @PathVariable UUID restaurantId,
+      @RequestParam(defaultValue = "PAID") OrderStatus status,
+      @RequestParam(defaultValue = "0") int page,
+      @RequestParam(defaultValue = "20") int size
+  ) {
+    return ResponseEntity.ok(orderService.findAllByRestaurantIdAndStatusPaged(restaurantId, status, page, size));
   }
 }
 

@@ -6,6 +6,8 @@ import com.foodrush.api.dto.request.OrderItemRequestDTO;
 import com.foodrush.api.dto.response.OrderItemComplementResponseDTO;
 import com.foodrush.api.dto.response.OrderItemResponseDTO;
 import com.foodrush.api.dto.response.OrderResponseDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
+import com.foodrush.api.enums.OrderPaymentMethod;
 import com.foodrush.api.enums.OrderStatus;
 import com.foodrush.api.enums.RoleType;
 import com.foodrush.api.event.OrderStatusChangedEvent;
@@ -87,7 +89,11 @@ public class OrderService {
       throw new BusinessException("Cannot place order: Restaurant is currently closed");
     }
 
-    if (!restaurant.isMercadoPagoConnected()) {
+    OrderPaymentMethod paymentMethod = dto.paymentMethod() != null
+        ? dto.paymentMethod()
+        : OrderPaymentMethod.ONLINE;
+
+    if (paymentMethod == OrderPaymentMethod.ONLINE && !restaurant.isMercadoPagoConnected()) {
       throw new BusinessException("Cannot place order: Restaurant has not connected a Mercado Pago account for payments yet");
     }
 
@@ -125,13 +131,19 @@ public class OrderService {
     }
 
     // 5. Build and validate Order Items
+    OrderStatus initialStatus = paymentMethod == OrderPaymentMethod.ONLINE
+        ? OrderStatus.CREATED
+        : OrderStatus.PAID;
+
     Order order = Order.builder()
         .customer(customer)
         .restaurant(restaurant)
-        .status(OrderStatus.CREATED)
+        .status(initialStatus)
         .deliveryFee(calculatedDeliveryFee)
         .deliveryAddress(destinationAddress)
         .idempotencyKey(dto.idempotencyKey() != null && !dto.idempotencyKey().isBlank() ? dto.idempotencyKey() : null)
+        .paymentMethod(paymentMethod)
+        .changeFor(paymentMethod == OrderPaymentMethod.CASH_ON_DELIVERY ? dto.changeFor() : null)
         .items(new ArrayList<>())
         .build();
 
@@ -272,10 +284,31 @@ public class OrderService {
     }
 
     order.setSubtotal(calculatedSubtotal);
-    order.setTotal(calculatedSubtotal.add(order.getDeliveryFee()));
+    BigDecimal finalTotal = calculatedSubtotal.add(order.getDeliveryFee());
+    order.setTotal(finalTotal);
+
+    if (paymentMethod == OrderPaymentMethod.CASH_ON_DELIVERY
+        && dto.changeFor() != null
+        && dto.changeFor().compareTo(finalTotal) < 0) {
+      throw new BusinessException("O valor para troco deve ser maior ou igual ao total do pedido.");
+    }
 
     Order savedOrder = orderRepository.save(order);
-    log.info("Order successfully created with ID: {} for Customer: {}", savedOrder.getId(), customer.getId());
+    log.info("Order successfully created with ID: {} for Customer: {} (paymentMethod={})",
+        savedOrder.getId(), customer.getId(), paymentMethod);
+
+    if (paymentMethod != OrderPaymentMethod.ONLINE && orderEventProducer != null) {
+      orderEventProducer.publishStatusChanged(
+          new OrderStatusChangedEvent(
+              savedOrder.getId(),
+              savedOrder.getRestaurant().getId(),
+              savedOrder.getCustomer().getId(),
+              OrderStatus.CREATED,
+              OrderStatus.PAID,
+              OffsetDateTime.now()
+          )
+      );
+    }
 
     return toDTO(savedOrder);
   }
@@ -297,11 +330,45 @@ public class OrderService {
   }
 
   @Transactional(readOnly = true)
+  public PageResponseDTO<OrderResponseDTO> findAllByCustomerIdPaged(UUID customerId, int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+        orderRepository
+            .findAllByCustomerIdOrderByCreatedAtDesc(
+                customerId,
+                org.springframework.data.domain.PageRequest.of(safePage, safeSize)
+            )
+            .map(this::toDTO)
+    );
+  }
+
+  @Transactional(readOnly = true)
   public List<OrderResponseDTO> findAllByRestaurantIdAndStatus(UUID restaurantId, OrderStatus status) {
     return orderRepository.findAllByRestaurantIdAndStatus(restaurantId, status)
         .stream()
         .map(this::toDTO)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<OrderResponseDTO> findAllByRestaurantIdAndStatusPaged(
+      UUID restaurantId,
+      OrderStatus status,
+      int page,
+      int size
+  ) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+        orderRepository
+            .findAllByRestaurantIdAndStatusOrderByCreatedAtDesc(
+                restaurantId,
+                status,
+                org.springframework.data.domain.PageRequest.of(safePage, safeSize)
+            )
+            .map(this::toDTO)
+    );
   }
 
   @Transactional
@@ -485,7 +552,9 @@ public class OrderService {
         itemDTOs,
         order.getCancellationReason(),
         order.getCancelledBy(),
-        order.getCancelledAt()
+        order.getCancelledAt(),
+        order.getPaymentMethod() != null ? order.getPaymentMethod() : OrderPaymentMethod.ONLINE,
+        order.getChangeFor()
     );
   }
 
