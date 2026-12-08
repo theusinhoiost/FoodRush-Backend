@@ -1,5 +1,6 @@
 package com.foodrush.api.controller;
 
+import com.foodrush.api.dto.request.AdminUpdateBillingRequestDTO;
 import com.foodrush.api.dto.request.AdminUpdateCommissionRequestDTO;
 import com.foodrush.api.dto.response.AdminMetricsResponseDTO;
 import com.foodrush.api.dto.response.AdminRestaurantResponseDTO;
@@ -32,6 +33,22 @@ public class AdminController {
       @Valid @RequestBody AdminUpdateCommissionRequestDTO request
   ) {
     return ResponseEntity.ok(adminService.updateCommissionRate(id, request));
+  }
+
+  @PatchMapping("/restaurants/{id}/billing")
+  public ResponseEntity<AdminRestaurantResponseDTO> updateBilling(
+      @PathVariable UUID id,
+      @Valid @RequestBody AdminUpdateBillingRequestDTO request
+  ) {
+    return ResponseEntity.ok(adminService.updateBilling(id, request));
+  }
+
+  @PostMapping("/restaurants/{id}/extend-trial")
+  public ResponseEntity<AdminRestaurantResponseDTO> extendTrial(
+      @PathVariable UUID id,
+      @RequestParam(defaultValue = "30") int days
+  ) {
+    return ResponseEntity.ok(adminService.extendTrial(id, days));
   }
 
   @GetMapping("/users")

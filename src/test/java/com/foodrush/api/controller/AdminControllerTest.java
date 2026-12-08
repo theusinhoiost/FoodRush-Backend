@@ -8,7 +8,9 @@ import com.foodrush.api.dto.request.AdminUpdateCommissionRequestDTO;
 import com.foodrush.api.dto.response.AdminMetricsResponseDTO;
 import com.foodrush.api.dto.response.AdminRestaurantResponseDTO;
 import com.foodrush.api.dto.response.AdminUserResponseDTO;
+import com.foodrush.api.enums.BillingModel;
 import com.foodrush.api.enums.RoleType;
+import com.foodrush.api.enums.SubscriptionStatus;
 import com.foodrush.api.service.AdminService;
 import java.math.BigDecimal;
 import java.time.OffsetDateTime;
@@ -38,7 +40,9 @@ class AdminControllerTest {
     AdminRestaurantResponseDTO dto = new AdminRestaurantResponseDTO(
         UUID.randomUUID(), "Lanches", "12345678000199", "11999998888",
         UUID.randomUUID(), "Owner", "owner@email.com",
-        new BigDecimal("10.00"), true, "COL-1", OffsetDateTime.now(), true, new BigDecimal("5.00")
+        new BigDecimal("10.00"), BillingModel.COMMISSION, new BigDecimal("99.90"),
+        SubscriptionStatus.TRIAL, OffsetDateTime.now().plusDays(30), true, 30L,
+        true, "COL-1", OffsetDateTime.now(), true, new BigDecimal("5.00")
     );
     when(adminService.getAllRestaurants()).thenReturn(List.of(dto));
 
@@ -57,7 +61,9 @@ class AdminControllerTest {
     AdminRestaurantResponseDTO dto = new AdminRestaurantResponseDTO(
         id, "Lanches", "12345678000199", "11999998888",
         UUID.randomUUID(), "Owner", "owner@email.com",
-        new BigDecimal("12.00"), true, "COL-1", OffsetDateTime.now(), true, new BigDecimal("5.00")
+        new BigDecimal("12.00"), BillingModel.COMMISSION, new BigDecimal("99.90"),
+        SubscriptionStatus.ACTIVE, null, false, 0L,
+        true, "COL-1", OffsetDateTime.now(), true, new BigDecimal("5.00")
     );
     when(adminService.updateCommissionRate(id, req)).thenReturn(dto);
 
@@ -101,7 +107,7 @@ class AdminControllerTest {
   @DisplayName("GET /admin/metrics should return 200 with metrics")
   void shouldReturnMetrics() {
     AdminMetricsResponseDTO m = new AdminMetricsResponseDTO(
-        10, 8, 50, 100, new BigDecimal("5000.00"), new BigDecimal("500.00")
+        10, 8, 3, 2, 50, 100, new BigDecimal("5000.00"), new BigDecimal("500.00"), new BigDecimal("199.80")
     );
     when(adminService.getMetrics()).thenReturn(m);
 

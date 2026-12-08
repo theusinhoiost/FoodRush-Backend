@@ -51,6 +51,9 @@ public class PaymentService {
   private final MercadoPagoOAuthClient mercadoPagoOAuthClient;
   private final StorageService storageService;
 
+  @org.springframework.beans.factory.annotation.Autowired(required = false)
+  private RestaurantSubscriptionService restaurantSubscriptionService;
+
   @Value("${mercadopago.notification-url:}")
   private String notificationUrl;
 
@@ -129,7 +132,7 @@ public class PaymentService {
     boolean hasSellerOAuth = order.getRestaurant() != null
         && order.getRestaurant().hasMercadoPagoSplitReady();
 
-    if (hasSellerOAuth) {
+    if (hasSellerOAuth && !order.getRestaurant().isCommissionFree()) {
       BigDecimal rate = order.getRestaurant().getCommissionRate() != null
           ? order.getRestaurant().getCommissionRate()
           : new BigDecimal("10.00");
@@ -247,7 +250,7 @@ public class PaymentService {
     boolean hasSellerOAuth = order.getRestaurant() != null
         && order.getRestaurant().hasMercadoPagoSplitReady();
 
-    if (hasSellerOAuth) {
+    if (hasSellerOAuth && !order.getRestaurant().isCommissionFree()) {
       BigDecimal rate = order.getRestaurant().getCommissionRate() != null
           ? order.getRestaurant().getCommissionRate()
           : new BigDecimal("10.00");
@@ -386,6 +389,16 @@ public class PaymentService {
     final String resolvedPaymentId = paymentIdStr;
     final com.mercadopago.resources.payment.Payment resolvedMpPayment = mpPayment;
     String externalId = resolvedMpPayment.getId() != null ? resolvedMpPayment.getId().toString() : resolvedPaymentId;
+
+    if (restaurantSubscriptionService != null
+        && resolvedMpPayment.getExternalReference() != null
+        && resolvedMpPayment.getExternalReference().startsWith(RestaurantSubscriptionService.INVOICE_EXTERNAL_REF_PREFIX)) {
+      return restaurantSubscriptionService.confirmInvoicePaymentByExternalRef(
+          resolvedMpPayment.getExternalReference(),
+          externalId,
+          resolvedMpPayment.getStatus()
+      );
+    }
 
     Payment payment = existingPaymentOpt
         .or(() -> externalId.equals(resolvedPaymentId) ? Optional.empty() : paymentRepository.findByExternalIdWithOrder(externalId))
