@@ -6,6 +6,7 @@ import com.foodrush.api.dto.request.OrderItemRequestDTO;
 import com.foodrush.api.dto.response.OrderItemComplementResponseDTO;
 import com.foodrush.api.dto.response.OrderItemResponseDTO;
 import com.foodrush.api.dto.response.OrderResponseDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.enums.OrderPaymentMethod;
 import com.foodrush.api.enums.OrderStatus;
 import com.foodrush.api.enums.RoleType;
@@ -329,11 +330,45 @@ public class OrderService {
   }
 
   @Transactional(readOnly = true)
+  public PageResponseDTO<OrderResponseDTO> findAllByCustomerIdPaged(UUID customerId, int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+        orderRepository
+            .findAllByCustomerIdOrderByCreatedAtDesc(
+                customerId,
+                org.springframework.data.domain.PageRequest.of(safePage, safeSize)
+            )
+            .map(this::toDTO)
+    );
+  }
+
+  @Transactional(readOnly = true)
   public List<OrderResponseDTO> findAllByRestaurantIdAndStatus(UUID restaurantId, OrderStatus status) {
     return orderRepository.findAllByRestaurantIdAndStatus(restaurantId, status)
         .stream()
         .map(this::toDTO)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<OrderResponseDTO> findAllByRestaurantIdAndStatusPaged(
+      UUID restaurantId,
+      OrderStatus status,
+      int page,
+      int size
+  ) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    return PageResponseDTO.from(
+        orderRepository
+            .findAllByRestaurantIdAndStatusOrderByCreatedAtDesc(
+                restaurantId,
+                status,
+                org.springframework.data.domain.PageRequest.of(safePage, safeSize)
+            )
+            .map(this::toDTO)
+    );
   }
 
   @Transactional

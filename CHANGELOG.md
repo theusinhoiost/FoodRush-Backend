@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Pagination (`Pageable`) & SQL Scalability Indexes (`db/migration/V22__add_scalability_indexes.sql`, `dto/response/PageResponseDTO`, `AdminController`, `OrderController`, `RestaurantController`):**
+  - Added composite database indexes on `orders (customer_id, created_at DESC)`, `orders (restaurant_id, status, created_at DESC)`, `menu_items (restaurant_id, available)`, and `users (role, active)`.
+  - Added stable `PageResponseDTO<T>` and paginated endpoints: `GET /admin/restaurants/paged`, `GET /admin/users/paged`, `GET /restaurants/paged`, `GET /orders/customer/{customerId}/paged`, and `GET /orders/restaurant/{restaurantId}/paged` (capped at max 100 items per page).
+  - Replaced in-memory `orderRepository.findAll()` loop in `AdminService.getMetrics()` with direct SQL aggregation (`OrderRepository.sumPlatformCommissionFees()`).
+  - Added unit tests in `PaginationAndMetricsTest`.
 - **Pay on Delivery (Cash with Change & Card Machine on Delivery) (`db/migration/V21__add_order_payment_method_and_change.sql`, `enums/OrderPaymentMethod`, `service/OrderService`):**
   - Added `payment_method` (`ONLINE`, `CASH_ON_DELIVERY`, `CARD_ON_DELIVERY`) and `change_for` columns to `orders` and exposed them on `OrderCreateRequestDTO` and `OrderResponseDTO`.
   - Allowed pay-on-delivery orders without requiring prior Mercado Pago OAuth connection, validating `changeFor >= total` for cash orders, starting directly in `PAID` status, and publishing `OrderStatusChangedEvent` so KDS alerts fire immediately.

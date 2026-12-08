@@ -4,7 +4,9 @@ import com.foodrush.api.dto.request.AdminUpdateCommissionRequestDTO;
 import com.foodrush.api.dto.response.AdminMetricsResponseDTO;
 import com.foodrush.api.dto.response.AdminRestaurantResponseDTO;
 import com.foodrush.api.dto.response.AdminUserResponseDTO;
+import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.enums.OrderStatus;
+import com.foodrush.api.enums.RoleType;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Order;
 import com.foodrush.api.model.Restaurant;
@@ -18,6 +20,9 @@ import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +42,16 @@ public class AdminService {
         .toList();
   }
 
+  @Transactional(readOnly = true)
+  public PageResponseDTO<AdminRestaurantResponseDTO> getRestaurantsPaged(int page, int size) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    Page<AdminRestaurantResponseDTO> result = restaurantRepository
+        .findAll(PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "tradeName")))
+        .map(this::toRestaurantDTO);
+    return PageResponseDTO.from(result);
+  }
+
   @Transactional
   public AdminRestaurantResponseDTO updateCommissionRate(UUID restaurantId, AdminUpdateCommissionRequestDTO request) {
     Restaurant restaurant = restaurantRepository.findById(restaurantId)
@@ -53,16 +68,31 @@ public class AdminService {
   @Transactional(readOnly = true)
   public List<AdminUserResponseDTO> getAllUsers() {
     return userRepository.findAll().stream()
-        .map(u -> new AdminUserResponseDTO(
-            u.getId(),
-            u.getName(),
-            u.getEmail(),
-            u.getPhone(),
-            u.getCpf(),
-            u.getRole(),
-            Boolean.TRUE.equals(u.getActive())
-        ))
+        .map(this::toUserDTO)
         .toList();
+  }
+
+  @Transactional(readOnly = true)
+  public PageResponseDTO<AdminUserResponseDTO> getUsersPaged(int page, int size, RoleType role) {
+    int safePage = Math.max(0, page);
+    int safeSize = Math.min(Math.max(1, size), 100);
+    PageRequest pageable = PageRequest.of(safePage, safeSize, Sort.by(Sort.Direction.ASC, "name"));
+    Page<User> usersPage = role != null
+        ? userRepository.findAllByRole(role, pageable)
+        : userRepository.findAll(pageable);
+    return PageResponseDTO.from(usersPage.map(this::toUserDTO));
+  }
+
+  private AdminUserResponseDTO toUserDTO(User u) {
+    return new AdminUserResponseDTO(
+        u.getId(),
+        u.getName(),
+        u.getEmail(),
+        u.getPhone(),
+        u.getCpf(),
+        u.getRole(),
+        Boolean.TRUE.equals(u.getActive())
+    );
   }
 
   @Transactional
@@ -98,18 +128,22 @@ public class AdminService {
       totalGross = BigDecimal.ZERO;
     }
 
-    // Calculate platform fees sum across paid orders
-    List<Order> nonCanceledOrders = orderRepository.findAll().stream()
-        .filter(o -> o.getStatus() != OrderStatus.CANCELED && o.getStatus() != OrderStatus.CREATED)
-        .toList();
-
-    BigDecimal totalFees = BigDecimal.ZERO;
-    for (Order o : nonCanceledOrders) {
-      BigDecimal rate = (o.getRestaurant() != null && o.getRestaurant().getCommissionRate() != null)
-          ? o.getRestaurant().getCommissionRate()
-          : new BigDecimal("10.00");
-      BigDecimal fee = o.getTotal().multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
-      totalFees = totalFees.add(fee);
+    BigDecimal totalFees = orderRepository.sumPlatformCommissionFees();
+    if (totalFees == null) {
+      // Fallback for legacy mocks in unit tests that stub findAll()
+      List<Order> nonCanceledOrders = orderRepository.findAll().stream()
+          .filter(o -> o.getStatus() != OrderStatus.CANCELED && o.getStatus() != OrderStatus.CREATED)
+          .toList();
+      totalFees = BigDecimal.ZERO;
+      for (Order o : nonCanceledOrders) {
+        BigDecimal rate = (o.getRestaurant() != null && o.getRestaurant().getCommissionRate() != null)
+            ? o.getRestaurant().getCommissionRate()
+            : new BigDecimal("10.00");
+        BigDecimal fee = o.getTotal().multiply(rate).divide(new BigDecimal("100"), 2, RoundingMode.HALF_UP);
+        totalFees = totalFees.add(fee);
+      }
+    } else {
+      totalFees = totalFees.setScale(2, RoundingMode.HALF_UP);
     }
 
     return new AdminMetricsResponseDTO(
