@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Multiple Saved User Addresses & Default Address (`db/migration/V23__add_user_addresses_table.sql`, `model/UserAddress`, `service/UserAddressService`, `controller/UserAddressController`):**
+  - Added `user_addresses` table with automatic backfill of existing users' primary addresses and endpoints `GET/POST /users/me/addresses`, `PATCH /users/me/addresses/{id}/default`, and `DELETE /users/me/addresses/{id}`.
+  - Supports hybrid addresses (with CEP or manual without CEP) and automatically syncs the default address with `users.address_id`.
+  - Added unit tests in `UserAddressServiceTest`.
 - **Pagination (`Pageable`) & SQL Scalability Indexes (`db/migration/V22__add_scalability_indexes.sql`, `dto/response/PageResponseDTO`, `AdminController`, `OrderController`, `RestaurantController`):**
   - Added composite database indexes on `orders (customer_id, created_at DESC)`, `orders (restaurant_id, status, created_at DESC)`, `menu_items (restaurant_id, available)`, and `users (role, active)`.
   - Added stable `PageResponseDTO<T>` and paginated endpoints: `GET /admin/restaurants/paged`, `GET /admin/users/paged`, `GET /restaurants/paged`, `GET /orders/customer/{customerId}/paged`, and `GET /orders/restaurant/{restaurantId}/paged` (capped at max 100 items per page).
