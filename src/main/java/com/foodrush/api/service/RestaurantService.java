@@ -4,12 +4,16 @@ import com.foodrush.api.dto.request.RestaurantPatchRequestDTO;
 import com.foodrush.api.dto.request.RestaurantRequestDTO;
 import com.foodrush.api.dto.response.PageResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.enums.BillingModel;
+import com.foodrush.api.enums.SubscriptionStatus;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Address;
 import com.foodrush.api.model.Restaurant;
 import com.foodrush.api.model.User;
 import com.foodrush.api.repository.RestaurantRepository;
 import com.foodrush.api.repository.UserRepository;
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -97,6 +101,10 @@ public class RestaurantService {
       .longitude(resolvedAddress.getLongitude())
       .address(resolvedAddress)
       .isOpen(false)
+      .billingModel(BillingModel.COMMISSION)
+      .monthlyFee(new BigDecimal("99.90"))
+      .subscriptionStatus(SubscriptionStatus.TRIAL)
+      .subscriptionExpiresAt(OffsetDateTime.now().plusDays(30))
       .build();
 
     Restaurant savedRestaurant = restaurantRepository.save(restaurant);
