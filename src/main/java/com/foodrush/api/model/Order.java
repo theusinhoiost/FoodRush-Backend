@@ -1,5 +1,6 @@
 package com.foodrush.api.model;
 
+import com.foodrush.api.enums.OrderPaymentMethod;
 import com.foodrush.api.enums.OrderStatus;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
@@ -55,6 +56,13 @@ public class Order {
   @Column(name = "idempotency_key", length = 100, unique = true)
   private String idempotencyKey;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "payment_method", length = 30, nullable = false)
+  private OrderPaymentMethod paymentMethod = OrderPaymentMethod.ONLINE;
+
+  @Column(name = "change_for", precision = 10, scale = 2)
+  private BigDecimal changeFor;
+
   @Column(name = "cancellation_reason", columnDefinition = "TEXT")
   private String cancellationReason;
 
@@ -93,6 +101,8 @@ public class Order {
     BigDecimal total,
     String deliveryAddress,
     String idempotencyKey,
+    OrderPaymentMethod paymentMethod,
+    BigDecimal changeFor,
     String cancellationReason,
     String cancelledBy,
     OffsetDateTime cancelledAt,
@@ -109,6 +119,8 @@ public class Order {
     this.total = total;
     this.deliveryAddress = deliveryAddress;
     this.idempotencyKey = idempotencyKey;
+    this.paymentMethod = paymentMethod != null ? paymentMethod : OrderPaymentMethod.ONLINE;
+    this.changeFor = changeFor;
     this.cancellationReason = cancellationReason;
     this.cancelledBy = cancelledBy;
     this.cancelledAt = cancelledAt;

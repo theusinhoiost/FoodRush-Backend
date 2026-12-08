@@ -1,9 +1,12 @@
 package com.foodrush.api.dto.request;
 
+import com.foodrush.api.enums.OrderPaymentMethod;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -26,6 +29,22 @@ public record OrderCreateRequestDTO(
     @NotEmpty(message = "Order must have at least one item")
     @Valid
     @Schema(description = "List of items contained in this order")
-    List<OrderItemRequestDTO> items
-) {}
+    List<OrderItemRequestDTO> items,
 
+    @Schema(description = "Payment method: ONLINE (Pix/Card), CASH_ON_DELIVERY, or CARD_ON_DELIVERY", example = "ONLINE")
+    OrderPaymentMethod paymentMethod,
+
+    @DecimalMin(value = "0.00", message = "changeFor must be positive")
+    @Schema(description = "When paying with CASH_ON_DELIVERY, the bill value the customer needs change for", example = "100.00")
+    BigDecimal changeFor
+) {
+  public OrderCreateRequestDTO(
+      UUID customerId,
+      UUID restaurantId,
+      String deliveryAddress,
+      String idempotencyKey,
+      List<OrderItemRequestDTO> items
+  ) {
+    this(customerId, restaurantId, deliveryAddress, idempotencyKey, items, OrderPaymentMethod.ONLINE, null);
+  }
+}

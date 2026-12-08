@@ -8,6 +8,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Pay on Delivery (Cash with Change & Card Machine on Delivery) (`db/migration/V21__add_order_payment_method_and_change.sql`, `enums/OrderPaymentMethod`, `service/OrderService`):**
+  - Added `payment_method` (`ONLINE`, `CASH_ON_DELIVERY`, `CARD_ON_DELIVERY`) and `change_for` columns to `orders` and exposed them on `OrderCreateRequestDTO` and `OrderResponseDTO`.
+  - Allowed pay-on-delivery orders without requiring prior Mercado Pago OAuth connection, validating `changeFor >= total` for cash orders, starting directly in `PAID` status, and publishing `OrderStatusChangedEvent` so KDS alerts fire immediately.
+  - Added unit tests in `OrderPayOnDeliveryTest`.
+- **Hybrid Billing (Commission vs. Monthly Pix Subscription) & Automatic 30-Day Free Trial (`db/migration/V20__add_restaurant_billing_and_subscriptions.sql`, `service/RestaurantSubscriptionService`, `controller/RestaurantSubscriptionController`, `service/AdminService`, `controller/AdminController`):**
+  - Added `billing_model` (`COMMISSION` | `SUBSCRIPTION`), `monthly_fee`, `subscription_status` (`TRIAL` | `ACTIVE` | `PAST_DUE` | `CANCELED`), `subscription_expires_at`, and `restaurant_invoices` table.
+  - Automatically grants 30 days free `TRIAL` (0% commission) on new restaurant creation; skips Mercado Pago `application_fee` during active trial or on `SUBSCRIPTION` plan.
+  - Added `GET /restaurants/{id}/billing`, `POST /restaurants/{id}/billing/pix-invoice` (with automatic Mercado Pago webhook confirmation via `SUB:<invoiceId>`), `PATCH /admin/restaurants/{id}/billing`, and `POST /admin/restaurants/{id}/extend-trial?days=30`.
+  - Added unit tests in `RestaurantBillingAndTrialTest`.
+- **Web Push (VAPID), Unified WhatsApp Notifications & 6-Digit WhatsApp OTP Password Recovery (`db/migration/V19__add_push_subscriptions_and_password_reset_tokens.sql`, `service/WebPushService`, `service/WhatsAppNotificationService`, `service/PasswordResetService`):**
+  - Added VAPID Web Push subscription endpoints under `/notifications/push/*` and automatic dispatch alongside SSE.
+  - Added unified WhatsApp notification service supporting `evolution`, `meta`, and safe `none` fallback mode.
+  - Added `POST /auth/forgot-password` and `POST /auth/reset-password` with 6-digit BCrypt-hashed OTP, 10-minute expiration, and 5-attempt lockout.
+- **Restaurant Operating Hours, Scheduled Closures & Hybrid Addresses (`V17`, `V18`):**
+  - Made address `cep` optional for rural/unmapped areas and added weekly operating hours + date-range closures for restaurants.
+
 - **Updated Mock Data Seed Migration (`db/migration/V14__update_mock_data_for_new_features.sql`):**
   - Updated seeded restaurants (`FoodRush Burger Artesanal` and `Pizzaria Bella Napoli`) with test Mercado Pago collector IDs (`mp_connected = TRUE`) so order/checkout flows work out-of-the-box on fresh databases while still allowing real OAuth reconnection.
   - Added realistic low-stock alert seed examples (`initial_stock`, `stock_quantity`, `low_stock_alert_percent`) and a sample `CANCELLED` order with cancellation audit fields (`cancellation_reason`, `cancelled_by`, `cancelled_at`).
