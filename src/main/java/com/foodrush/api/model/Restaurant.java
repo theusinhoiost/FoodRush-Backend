@@ -1,8 +1,12 @@
 package com.foodrush.api.model;
 
+import com.foodrush.api.enums.BillingModel;
+import com.foodrush.api.enums.SubscriptionStatus;
 import com.foodrush.api.security.EncryptedStringConverter;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -64,6 +68,20 @@ public class Restaurant {
   @Column(name = "commission_rate", precision = 5, scale = 2, nullable = false)
   private BigDecimal commissionRate = new BigDecimal("10.00");
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "billing_model", length = 20, nullable = false)
+  private BillingModel billingModel = BillingModel.COMMISSION;
+
+  @Column(name = "monthly_fee", precision = 10, scale = 2, nullable = false)
+  private BigDecimal monthlyFee = new BigDecimal("99.90");
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "subscription_status", length = 20, nullable = false)
+  private SubscriptionStatus subscriptionStatus = SubscriptionStatus.ACTIVE;
+
+  @Column(name = "subscription_expires_at")
+  private OffsetDateTime subscriptionExpiresAt;
+
   @Column(name = "mp_collector_id", length = 100)
   private String mpCollectorId;
 
@@ -110,6 +128,10 @@ public class Restaurant {
     Boolean isOpen,
     Boolean autoScheduleEnabled,
     BigDecimal commissionRate,
+    BillingModel billingModel,
+    BigDecimal monthlyFee,
+    SubscriptionStatus subscriptionStatus,
+    OffsetDateTime subscriptionExpiresAt,
     String mpCollectorId,
     String mpAccessToken,
     String mpRefreshToken,
@@ -131,6 +153,10 @@ public class Restaurant {
     this.isOpen = isOpen != null ? isOpen : false;
     this.autoScheduleEnabled = autoScheduleEnabled != null ? autoScheduleEnabled : false;
     this.commissionRate = commissionRate != null ? commissionRate : new BigDecimal("10.00");
+    this.billingModel = billingModel != null ? billingModel : BillingModel.COMMISSION;
+    this.monthlyFee = monthlyFee != null ? monthlyFee : new BigDecimal("99.90");
+    this.subscriptionStatus = subscriptionStatus != null ? subscriptionStatus : SubscriptionStatus.ACTIVE;
+    this.subscriptionExpiresAt = subscriptionExpiresAt;
     this.mpCollectorId = mpCollectorId;
     this.mpAccessToken = mpAccessToken;
     this.mpRefreshToken = mpRefreshToken;
@@ -149,6 +175,27 @@ public class Restaurant {
     return Boolean.TRUE.equals(this.mpConnected)
         && this.mpAccessToken != null
         && !this.mpAccessToken.isBlank();
+  }
+
+  public boolean isInActiveTrial() {
+    return this.subscriptionStatus == SubscriptionStatus.TRIAL
+        && this.subscriptionExpiresAt != null
+        && this.subscriptionExpiresAt.isAfter(OffsetDateTime.now());
+  }
+
+  public long getTrialDaysRemaining() {
+    if (!isInActiveTrial()) {
+      return 0L;
+    }
+    long seconds = Duration.between(OffsetDateTime.now(), this.subscriptionExpiresAt).getSeconds();
+    if (seconds <= 0) {
+      return 0L;
+    }
+    return (long) Math.ceil(seconds / 86400.0);
+  }
+
+  public boolean isCommissionFree() {
+    return isInActiveTrial() || this.billingModel == BillingModel.SUBSCRIPTION;
   }
 
   public static class RestaurantBuilder {
