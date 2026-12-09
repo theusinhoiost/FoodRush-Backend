@@ -1,5 +1,6 @@
 package com.foodrush.api.config;
 
+import com.foodrush.api.security.AuthRateLimitFilter;
 import com.foodrush.api.security.JwtAuthenticationFilter;
 import com.foodrush.api.security.JwtTokenProvider;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -41,13 +42,16 @@ public class SecurityConfig {
 
   private final JwtTokenProvider tokenProvider;
   private final UserDetailsService userDetailsService;
+  private final AuthRateLimitFilter authRateLimitFilter;
 
   public SecurityConfig(
     JwtTokenProvider tokenProvider,
-    UserDetailsService userDetailsService
+    UserDetailsService userDetailsService,
+    AuthRateLimitFilter authRateLimitFilter
   ) {
     this.tokenProvider = tokenProvider;
     this.userDetailsService = userDetailsService;
+    this.authRateLimitFilter = authRateLimitFilter;
   }
 
   @Bean
@@ -222,6 +226,10 @@ public class SecurityConfig {
       .addFilterBefore(
         jwtAuthenticationFilter(),
         UsernamePasswordAuthenticationFilter.class
+      )
+      .addFilterBefore(
+        authRateLimitFilter,
+        JwtAuthenticationFilter.class
       );
 
     return http.build();

@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.UUID;
 
 @Component
 public class JwtTokenProvider {
@@ -45,11 +46,16 @@ public class JwtTokenProvider {
         return generateTokenFromUsername(userPrincipal.getUsername(), jwtRefreshExpirationInMs, TYPE_REFRESH);
     }
 
+    public String generateRefreshTokenFromUsername(String username) {
+        return generateTokenFromUsername(username, jwtRefreshExpirationInMs, TYPE_REFRESH);
+    }
+
     private String generateTokenFromUsername(String username, long expirationInMs, String tokenType) {
         Date now = new Date();
         Date expiryDate = new Date(now.getTime() + expirationInMs);
 
         return Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(username)
                 .claim(CLAIM_TOKEN_TYPE, tokenType)
                 .issuedAt(now)
@@ -60,6 +66,26 @@ public class JwtTokenProvider {
 
     public String getUsernameFromJWT(String token) {
         return parseClaims(token).getSubject();
+    }
+
+    public String getTokenId(String token) {
+        try {
+            return parseClaims(token).getId();
+        } catch (JwtException | IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    public long getRemainingValidityMillis(String token) {
+        try {
+            Date expiration = parseClaims(token).getExpiration();
+            if (expiration == null) {
+                return 0L;
+            }
+            return Math.max(0L, expiration.getTime() - System.currentTimeMillis());
+        } catch (JwtException | IllegalArgumentException ex) {
+            return 0L;
+        }
     }
 
     public boolean isRefreshToken(String token) {

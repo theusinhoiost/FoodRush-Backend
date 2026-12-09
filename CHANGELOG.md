@@ -66,6 +66,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added Flyway migration `V10__add_banner_key_to_restaurants.sql` introducing `banner_key` / `bannerUrl` for restaurant cover/background images (with seeded mock banners) and REST endpoints `PATCH /api/v1/restaurants/{id}/banner` & `DELETE /api/v1/restaurants/{id}/banner`.
 
 ### Security
+- **Application-Level Auth Rate Limiting & Refresh Token Rotation/Revocation (`security/AuthRateLimitFilter`, `security/RefreshTokenRevocationService`, `security/JwtTokenProvider`, `controller/AuthController`, `config/SecurityConfig`):**
+  - Added `AuthRateLimitFilter` protecting `POST /auth/login`, `/auth/register`, `/auth/forgot-password`, and `/auth/reset-password` per client IP using Redis (`INCR` + `EXPIRE`) with automatic in-memory fallback, returning HTTP `429 Too Many Requests` (`ProblemDetail` + `Retry-After`) even when deployed without Nginx (e.g., Railway).
+  - Added unique `jti` claims to JWTs in `JwtTokenProvider` and implemented `RefreshTokenRevocationService` (Redis-backed with in-memory fallback).
+  - Updated `POST /auth/refresh` to rotate refresh tokens (revoking the consumed token and issuing a fresh pair) and added `POST /auth/logout` (`204 No Content`) to explicitly revoke refresh tokens on sign-out.
+  - Added unit tests in `AuthRateLimitFilterTest`, `RefreshTokenRevocationServiceTest`, and `AuthControllerTest`.
+
 - **Reversible Column Encryption for Mercado Pago OAuth Tokens & User CPF (`security/DataEncryptionService`, `security/EncryptedStringConverter`, `security/SensitiveDataBackfillRunner`, `db/migration/V13__encrypt_sensitive_columns_and_add_cpf_hash.sql`):**
   - Implemented AES-256-GCM authenticated encryption (12-byte random IV, 128-bit GCM tag, `enc:v1:` prefix) transparently applied via JPA `@AttributeConverter` to `Restaurant.mpAccessToken`, `Restaurant.mpRefreshToken`, and `User.cpf` using dedicated `DATA_ENCRYPTION_KEY`.
   - Added deterministic HMAC-SHA256 blind-index column `users.cpf_hash` (with `UNIQUE` constraint via Flyway `V13`) to preserve CPF uniqueness checks without storing plaintext CPFs.
