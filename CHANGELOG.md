@@ -66,6 +66,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added Flyway migration `V10__add_banner_key_to_restaurants.sql` introducing `banner_key` / `bannerUrl` for restaurant cover/background images (with seeded mock banners) and REST endpoints `PATCH /api/v1/restaurants/{id}/banner` & `DELETE /api/v1/restaurants/{id}/banner`.
 
 ### Security
+- **Mercado Pago Webhook HMAC-SHA256 Signature Verification (`security/MercadoPagoWebhookSignatureValidator`, `controller/PaymentController`):**
+  - Added constant-time HMAC-SHA256 verification of Mercado Pago's `x-signature` and `x-request-id` headers using `MERCADOPAGO_WEBHOOK_SECRET` (`mercadopago.webhook-secret`), rejecting forged or tampered webhooks with `401 Unauthorized` when configured (while remaining optional for unconfigured local/test environments).
+  - Added unit tests in `MercadoPagoWebhookSignatureValidatorTest` and `PaymentControllerTest`.
+
 - **Reversible Column Encryption for Mercado Pago OAuth Tokens & User CPF (`security/DataEncryptionService`, `security/EncryptedStringConverter`, `security/SensitiveDataBackfillRunner`, `db/migration/V13__encrypt_sensitive_columns_and_add_cpf_hash.sql`):**
   - Implemented AES-256-GCM authenticated encryption (12-byte random IV, 128-bit GCM tag, `enc:v1:` prefix) transparently applied via JPA `@AttributeConverter` to `Restaurant.mpAccessToken`, `Restaurant.mpRefreshToken`, and `User.cpf` using dedicated `DATA_ENCRYPTION_KEY`.
   - Added deterministic HMAC-SHA256 blind-index column `users.cpf_hash` (with `UNIQUE` constraint via Flyway `V13`) to preserve CPF uniqueness checks without storing plaintext CPFs.

@@ -5,6 +5,7 @@ import com.foodrush.api.dto.request.MercadoPagoWebhookRequestDTO;
 import com.foodrush.api.dto.request.MpConnectCallbackRequestDTO;
 import com.foodrush.api.dto.response.PaymentResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.security.MercadoPagoWebhookSignatureValidator;
 import com.foodrush.api.service.PaymentService;
 import jakarta.validation.Valid;
 import java.util.Map;
@@ -38,6 +39,7 @@ import org.springframework.web.bind.annotation.*;
 public class PaymentController {
 
   private final PaymentService paymentService;
+  private final MercadoPagoWebhookSignatureValidator webhookSignatureValidator;
 
   @PostMapping("/orders/{orderId}/pix")
   @PreAuthorize("hasAnyRole('CLIENT', 'ADMIN')")
@@ -193,15 +195,27 @@ public class PaymentController {
       description = "Receives asynchronous payment status update notifications sent by Mercado Pago. Public endpoint."
   )
   @ApiResponses(value = {
-      @ApiResponse(responseCode = "200", description = "Notification received and processed successfully")
+      @ApiResponse(responseCode = "200", description = "Notification received and processed successfully"),
+      @ApiResponse(responseCode = "401", description = "Invalid or missing Mercado Pago x-signature header")
   })
   public ResponseEntity<Void> handleWebhook(
       @RequestBody(required = false) MercadoPagoWebhookRequestDTO payload,
       @Parameter(description = "Topic or event type from query parameter") @RequestParam(required = false) String topic,
       @Parameter(description = "Resource ID from query parameter") @RequestParam(required = false) String id,
-      @Parameter(description = "Data ID from query parameter") @RequestParam(value = "data.id", required = false) String dataId
+      @Parameter(description = "Data ID from query parameter") @RequestParam(value = "data.id", required = false) String dataId,
+      @RequestHeader(value = "x-signature", required = false) String xSignature,
+      @RequestHeader(value = "x-request-id", required = false) String xRequestId
   ) {
     String resolvedId = dataId != null && !dataId.isBlank() ? dataId : id;
+    String signatureDataId = (resolvedId != null && !resolvedId.isBlank())
+        ? resolvedId
+        : (payload != null && payload.data() != null ? payload.data().id() : null);
+
+    if (webhookSignatureValidator != null
+        && !webhookSignatureValidator.isValid(xSignature, xRequestId, signatureDataId)) {
+      return ResponseEntity.status(HttpStatus.UNAUTHORIZED).build();
+    }
+
     paymentService.processWebhookNotification(topic, resolvedId, payload);
     return ResponseEntity.ok().build();
   }
