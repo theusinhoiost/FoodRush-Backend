@@ -119,6 +119,11 @@ management:
         http.server.requests: true
 
 app:
+  outbox:
+    enabled: ${OUTBOX_RELAY_ENABLED:true}
+    poll-delay-ms: ${OUTBOX_POLL_DELAY_MS:2000}
+    max-retries: ${OUTBOX_MAX_RETRIES:5}
+    retention-days: ${OUTBOX_RETENTION_DAYS:7}
   webpush:
     public-key: ${VAPID_PUBLIC_KEY:}
     private-key: ${VAPID_PRIVATE_KEY:}

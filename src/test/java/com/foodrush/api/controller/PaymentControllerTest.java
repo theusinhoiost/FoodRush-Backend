@@ -9,6 +9,7 @@ import com.foodrush.api.dto.request.MercadoPagoWebhookRequestDTO;
 import com.foodrush.api.dto.response.PaymentResponseDTO;
 import com.foodrush.api.enums.PaymentMethod;
 import com.foodrush.api.enums.PaymentStatus;
+import com.foodrush.api.security.MercadoPagoWebhookSignatureValidator;
 import com.foodrush.api.service.PaymentService;
 import java.math.BigDecimal;
 import java.security.Principal;
@@ -32,6 +33,9 @@ class PaymentControllerTest {
 
   @Mock
   private PaymentService paymentService;
+
+  @Mock
+  private MercadoPagoWebhookSignatureValidator webhookSignatureValidator;
 
   @InjectMocks
   private PaymentController paymentController;
@@ -163,10 +167,33 @@ class PaymentControllerTest {
         true,
         456L
     );
+    when(webhookSignatureValidator.isValid("ts=1,v1=ok", "req-1", "987654")).thenReturn(true);
 
-    ResponseEntity<Void> response = paymentController.handleWebhook(payload, "payment", "987654", "987654");
+    ResponseEntity<Void> response =
+        paymentController.handleWebhook(payload, "payment", "987654", "987654", "ts=1,v1=ok", "req-1");
 
     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
     verify(paymentService, times(1)).processWebhookNotification(eq("payment"), eq("987654"), eq(payload));
+  }
+
+  @Test
+  @DisplayName("POST /payments/webhook should return 401 Unauthorized when x-signature is invalid")
+  void shouldRejectWebhookWithInvalidSignature() {
+    MercadoPagoWebhookRequestDTO payload = new MercadoPagoWebhookRequestDTO(
+        "payment.updated",
+        "payment",
+        new MercadoPagoWebhookRequestDTO.WebhookData("987654"),
+        "2026-11-13T23:00:00Z",
+        123L,
+        true,
+        456L
+    );
+    when(webhookSignatureValidator.isValid("ts=1,v1=bad", "req-1", "987654")).thenReturn(false);
+
+    ResponseEntity<Void> response =
+        paymentController.handleWebhook(payload, "payment", "987654", "987654", "ts=1,v1=bad", "req-1");
+
+    assertThat(response.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+    verify(paymentService, never()).processWebhookNotification(any(), any(), any());
   }
 }

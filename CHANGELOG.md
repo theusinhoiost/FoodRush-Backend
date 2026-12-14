@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Future Architecture Roadmap (`docs/architecture/FUTURE_CQRS_AND_READ_WRITE_SPLITTING.md`):**
+  - Documented the phased evolution plan for PostgreSQL Read/Write Splitting (`AbstractRoutingDataSource` + Read Replica) and full Polyglot CQRS projections powered by the Transactional Outbox Pattern + RabbitMQ.
 - **Multiple Saved User Addresses & Default Address (`db/migration/V23__add_user_addresses_table.sql`, `model/UserAddress`, `service/UserAddressService`, `controller/UserAddressController`):**
   - Added `user_addresses` table with automatic backfill of existing users' primary addresses and endpoints `GET/POST /users/me/addresses`, `PATCH /users/me/addresses/{id}/default`, and `DELETE /users/me/addresses/{id}`.
   - Supports hybrid addresses (with CEP or manual without CEP) and automatically syncs the default address with `users.address_id`.
@@ -66,6 +68,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added Flyway migration `V10__add_banner_key_to_restaurants.sql` introducing `banner_key` / `bannerUrl` for restaurant cover/background images (with seeded mock banners) and REST endpoints `PATCH /api/v1/restaurants/{id}/banner` & `DELETE /api/v1/restaurants/{id}/banner`.
 
 ### Security
+- **Mercado Pago Webhook HMAC-SHA256 Signature Verification (`security/MercadoPagoWebhookSignatureValidator`, `controller/PaymentController`):**
+  - Added constant-time HMAC-SHA256 verification of Mercado Pago's `x-signature` and `x-request-id` headers using `MERCADOPAGO_WEBHOOK_SECRET` (`mercadopago.webhook-secret`), rejecting forged or tampered webhooks with `401 Unauthorized` when configured (while remaining optional for unconfigured local/test environments).
+  - Added unit tests in `MercadoPagoWebhookSignatureValidatorTest` and `PaymentControllerTest`.
+
 - **Reversible Column Encryption for Mercado Pago OAuth Tokens & User CPF (`security/DataEncryptionService`, `security/EncryptedStringConverter`, `security/SensitiveDataBackfillRunner`, `db/migration/V13__encrypt_sensitive_columns_and_add_cpf_hash.sql`):**
   - Implemented AES-256-GCM authenticated encryption (12-byte random IV, 128-bit GCM tag, `enc:v1:` prefix) transparently applied via JPA `@AttributeConverter` to `Restaurant.mpAccessToken`, `Restaurant.mpRefreshToken`, and `User.cpf` using dedicated `DATA_ENCRYPTION_KEY`.
   - Added deterministic HMAC-SHA256 blind-index column `users.cpf_hash` (with `UNIQUE` constraint via Flyway `V13`) to preserve CPF uniqueness checks without storing plaintext CPFs.
