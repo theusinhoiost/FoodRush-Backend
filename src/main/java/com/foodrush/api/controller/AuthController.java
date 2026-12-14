@@ -9,6 +9,7 @@ import com.foodrush.api.dto.response.AuthResponseDTO;
 import com.foodrush.api.dto.response.UserResponseDTO;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.security.JwtTokenProvider;
+import com.foodrush.api.security.RefreshTokenRevocationService;
 import com.foodrush.api.service.PasswordResetService;
 import com.foodrush.api.service.UserService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,18 +41,21 @@ public class AuthController {
   private final JwtTokenProvider tokenProvider;
   private final UserService userService;
   private final PasswordResetService passwordResetService;
+  private final RefreshTokenRevocationService refreshTokenRevocationService;
 
   @Autowired
   public AuthController(
     AuthenticationManager authenticationManager,
     JwtTokenProvider tokenProvider,
     UserService userService,
-    PasswordResetService passwordResetService
+    PasswordResetService passwordResetService,
+    RefreshTokenRevocationService refreshTokenRevocationService
   ) {
     this.authenticationManager = authenticationManager;
     this.tokenProvider = tokenProvider;
     this.userService = userService;
     this.passwordResetService = passwordResetService;
+    this.refreshTokenRevocationService = refreshTokenRevocationService;
   }
 
   public AuthController(
@@ -59,7 +63,7 @@ public class AuthController {
     JwtTokenProvider tokenProvider,
     UserService userService
   ) {
-    this(authenticationManager, tokenProvider, userService, null);
+    this(authenticationManager, tokenProvider, userService, null, null);
   }
 
   @PostMapping("/register")
@@ -179,23 +183,60 @@ public class AuthController {
   public ResponseEntity<AuthResponseDTO> refreshToken(
     @RequestBody @Valid RefreshTokenRequestDTO requestDTO
   ) {
+    String incomingRefreshToken = requestDTO.refreshToken();
     if (
-      !tokenProvider.validateToken(requestDTO.refreshToken()) ||
-      tokenProvider.isAccessToken(requestDTO.refreshToken())
+      !tokenProvider.validateToken(incomingRefreshToken) ||
+      tokenProvider.isAccessToken(incomingRefreshToken) ||
+      (refreshTokenRevocationService != null &&
+        refreshTokenRevocationService.isRevoked(incomingRefreshToken))
     ) {
       throw new BusinessException("Refresh token inválido ou expirado.");
     }
 
-    String username = tokenProvider.getUsernameFromJWT(
-      requestDTO.refreshToken()
-    );
+    if (refreshTokenRevocationService != null) {
+      refreshTokenRevocationService.revoke(incomingRefreshToken);
+    }
+
+    String username = tokenProvider.getUsernameFromJWT(incomingRefreshToken);
     String newAccessToken = tokenProvider.generateAccessTokenFromUsername(
+      username
+    );
+    String rotatedRefreshToken = tokenProvider.generateRefreshTokenFromUsername(
       username
     );
 
     return ResponseEntity.ok(
-      new AuthResponseDTO(newAccessToken, requestDTO.refreshToken())
+      new AuthResponseDTO(
+        newAccessToken,
+        rotatedRefreshToken != null ? rotatedRefreshToken : incomingRefreshToken
+      )
     );
+  }
+
+  @PostMapping("/logout")
+  @Operation(
+    summary = "Revoke a JWT refresh token on logout",
+    description = "Invalidates the provided `refreshToken` so it can no longer be used to obtain new access tokens."
+  )
+  @ApiResponses(
+    value = {
+      @ApiResponse(responseCode = "204", description = "Refresh token revoked successfully"),
+    }
+  )
+  public ResponseEntity<Void> logout(
+    @RequestBody(required = false) RefreshTokenRequestDTO requestDTO
+  ) {
+    if (
+      refreshTokenRevocationService != null &&
+      requestDTO != null &&
+      requestDTO.refreshToken() != null &&
+      !requestDTO.refreshToken().isBlank() &&
+      tokenProvider.validateToken(requestDTO.refreshToken()) &&
+      !tokenProvider.isAccessToken(requestDTO.refreshToken())
+    ) {
+      refreshTokenRevocationService.revoke(requestDTO.refreshToken());
+    }
+    return ResponseEntity.noContent().build();
   }
 
   @PostMapping("/forgot-password")

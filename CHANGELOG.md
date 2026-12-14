@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Security Integration Test Suite (`test/security/SecurityIntegrationTest`):**
+  - Added end-to-end Spring Security integration tests covering `spring-security-test` RBAC (`@WithMockUser`, `@WithAnonymousUser`, `user()`), real `JwtAuthenticationFilter` enforcement (valid `ACCESS` token, `REFRESH` token rejection, tampered signature rejection), privilege escalation prevention on `/auth/register` (`role=ADMIN`), and IDOR/BOLA protection across restaurant owners.
 - **Multiple Saved User Addresses & Default Address (`db/migration/V23__add_user_addresses_table.sql`, `model/UserAddress`, `service/UserAddressService`, `controller/UserAddressController`):**
   - Added `user_addresses` table with automatic backfill of existing users' primary addresses and endpoints `GET/POST /users/me/addresses`, `PATCH /users/me/addresses/{id}/default`, and `DELETE /users/me/addresses/{id}`.
   - Supports hybrid addresses (with CEP or manual without CEP) and automatically syncs the default address with `users.address_id`.
