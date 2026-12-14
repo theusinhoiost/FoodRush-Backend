@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Future Architecture Roadmap (`docs/architecture/FUTURE_CQRS_AND_READ_WRITE_SPLITTING.md`):**
+  - Documented the phased evolution plan for PostgreSQL Read/Write Splitting (`AbstractRoutingDataSource` + Read Replica) and full Polyglot CQRS projections powered by the Transactional Outbox Pattern + RabbitMQ.
 - **Multiple Saved User Addresses & Default Address (`db/migration/V23__add_user_addresses_table.sql`, `model/UserAddress`, `service/UserAddressService`, `controller/UserAddressController`):**
   - Added `user_addresses` table with automatic backfill of existing users' primary addresses and endpoints `GET/POST /users/me/addresses`, `PATCH /users/me/addresses/{id}/default`, and `DELETE /users/me/addresses/{id}`.
   - Supports hybrid addresses (with CEP or manual without CEP) and automatically syncs the default address with `users.address_id`.
