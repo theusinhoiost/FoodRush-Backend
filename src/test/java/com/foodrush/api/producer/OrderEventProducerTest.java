@@ -1,84 +1,87 @@
 package com.foodrush.api.producer;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.foodrush.api.config.RabbitMQConfig;
 import com.foodrush.api.enums.OrderStatus;
+import com.foodrush.api.enums.OutboxStatus;
 import com.foodrush.api.event.OrderStatusChangedEvent;
-import com.foodrush.api.service.NotificationSseService;
+import com.foodrush.api.event.OutboxEventCreatedSignal;
+import com.foodrush.api.model.OutboxEvent;
+import com.foodrush.api.repository.OutboxEventRepository;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.amqp.AmqpConnectException;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
-
-import java.net.ConnectException;
-import java.time.OffsetDateTime;
-import java.util.UUID;
-
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
+import org.springframework.context.ApplicationEventPublisher;
+import tools.jackson.databind.ObjectMapper;
 
 @ExtendWith(MockitoExtension.class)
 class OrderEventProducerTest {
 
-    @Mock
-    private RabbitTemplate rabbitTemplate;
+  @Mock
+  private OutboxEventRepository outboxEventRepository;
 
-    @Mock
-    private NotificationSseService notificationSseService;
+  @Mock
+  private ApplicationEventPublisher applicationEventPublisher;
 
-    @InjectMocks
-    private OrderEventProducer orderEventProducer;
+  private OrderEventProducer orderEventProducer;
 
-    @Test
-    @DisplayName("Deve publicar evento de pedido com a routing key correta no Topic Exchange")
-    void shouldPublishOrderStatusChangedEvent() {
-        UUID orderId = UUID.randomUUID();
-        UUID customerId = UUID.randomUUID();
-        UUID restaurantId = UUID.randomUUID();
+  @BeforeEach
+  void setUp() {
+    orderEventProducer = new OrderEventProducer(
+        outboxEventRepository,
+        new ObjectMapper(),
+        applicationEventPublisher
+    );
+  }
 
-        OrderStatusChangedEvent event = new OrderStatusChangedEvent(
-                orderId,
-                customerId,
-                restaurantId,
-                OrderStatus.CREATED,
-                OrderStatus.PAID,
-                OffsetDateTime.now()
-        );
+  @Test
+  @DisplayName("Deve gravar evento na Outbox transacional com routing key correta e emitir sinal AFTER_COMMIT")
+  void shouldPersistOutboxEventAtomicallyAndPublishSignal() {
+    UUID orderId = UUID.randomUUID();
+    UUID customerId = UUID.randomUUID();
+    UUID restaurantId = UUID.randomUUID();
+    UUID savedId = UUID.randomUUID();
 
-        orderEventProducer.publishStatusChanged(event);
+    when(outboxEventRepository.save(any(OutboxEvent.class))).thenAnswer(inv -> {
+      OutboxEvent e = inv.getArgument(0);
+      e.setId(savedId);
+      return e;
+    });
 
-        verify(rabbitTemplate, times(1)).convertAndSend(
-                RabbitMQConfig.ORDERS_EXCHANGE,
-                "order.paid",
-                event
-        );
-    }
+    OrderStatusChangedEvent event = new OrderStatusChangedEvent(
+        orderId,
+        customerId,
+        restaurantId,
+        OrderStatus.CREATED,
+        OrderStatus.PAID,
+        OffsetDateTime.now()
+    );
 
-    @Test
-    @DisplayName("Não deve falhar quando RabbitMQ estiver offline e deve fazer fallback direto para SSE")
-    void shouldFallbackToDirectSseWhenRabbitMqIsUnavailable() {
-        OrderStatusChangedEvent event = new OrderStatusChangedEvent(
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                OrderStatus.PAID,
-                OrderStatus.CANCELED,
-                OffsetDateTime.now()
-        );
+    orderEventProducer.publishStatusChanged(event);
 
-        doThrow(new AmqpConnectException(new ConnectException("Connection refused")))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class));
+    ArgumentCaptor<OutboxEvent> captor = ArgumentCaptor.forClass(OutboxEvent.class);
+    verify(outboxEventRepository, times(1)).save(captor.capture());
 
-        assertDoesNotThrow(() -> orderEventProducer.publishStatusChanged(event));
-        verify(notificationSseService, times(1)).notifyCustomer(event);
-        verify(notificationSseService, times(1)).notifyRestaurant(event);
-    }
+    OutboxEvent persisted = captor.getValue();
+    assertThat(persisted.getAggregateType()).isEqualTo("ORDER");
+    assertThat(persisted.getAggregateId()).isEqualTo(orderId);
+    assertThat(persisted.getExchangeName()).isEqualTo(RabbitMQConfig.ORDERS_EXCHANGE);
+    assertThat(persisted.getRoutingKey()).isEqualTo("order.paid");
+    assertThat(persisted.getStatus()).isEqualTo(OutboxStatus.PENDING);
+    assertThat(persisted.getRetryCount()).isZero();
+    assertThat(persisted.getPayload()).contains(orderId.toString());
+
+    verify(applicationEventPublisher, times(1)).publishEvent(new OutboxEventCreatedSignal(savedId));
+  }
 }
-

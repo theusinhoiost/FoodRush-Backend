@@ -219,4 +219,37 @@ class AuthControllerTest {
 
         assertEquals("Refresh token inválido ou expirado.", exception.getMessage());
     }
+
+    @Test
+    @DisplayName("Deve rotacionar refresh token e revogar o anterior no logout")
+    void testRefreshRotationAndLogoutRevocation() {
+        com.foodrush.api.security.RefreshTokenRevocationService revocationService =
+                mock(com.foodrush.api.security.RefreshTokenRevocationService.class);
+        AuthController controllerWithRevocation = new AuthController(
+                authenticationManager, tokenProvider, userService, null, revocationService
+        );
+
+        when(tokenProvider.validateToken("old_refresh")).thenReturn(true);
+        when(tokenProvider.isAccessToken("old_refresh")).thenReturn(false);
+        when(revocationService.isRevoked("old_refresh")).thenReturn(false);
+        when(tokenProvider.getUsernameFromJWT("old_refresh")).thenReturn("matheus@foodrush.com");
+        when(tokenProvider.generateAccessTokenFromUsername("matheus@foodrush.com")).thenReturn("new_access");
+        when(tokenProvider.generateRefreshTokenFromUsername("matheus@foodrush.com")).thenReturn("new_refresh");
+
+        ResponseEntity<AuthResponseDTO> refreshRes =
+                controllerWithRevocation.refreshToken(new RefreshTokenRequestDTO("old_refresh"));
+
+        assertEquals(HttpStatus.OK, refreshRes.getStatusCode());
+        assertEquals("new_access", refreshRes.getBody().accessToken());
+        assertEquals("new_refresh", refreshRes.getBody().refreshToken());
+        verify(revocationService, times(1)).revoke("old_refresh");
+
+        when(tokenProvider.validateToken("new_refresh")).thenReturn(true);
+        when(tokenProvider.isAccessToken("new_refresh")).thenReturn(false);
+        ResponseEntity<Void> logoutRes =
+                controllerWithRevocation.logout(new RefreshTokenRequestDTO("new_refresh"));
+
+        assertEquals(HttpStatus.NO_CONTENT, logoutRes.getStatusCode());
+        verify(revocationService, times(1)).revoke("new_refresh");
+    }
 }
