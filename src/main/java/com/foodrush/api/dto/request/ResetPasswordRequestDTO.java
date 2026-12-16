@@ -1,5 +1,6 @@
 package com.foodrush.api.dto.request;
 
+import com.foodrush.api.validation.StrongPassword;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -13,6 +14,7 @@ public record ResetPasswordRequestDTO(
     String code,
 
     @NotBlank(message = "Informe a nova senha")
-    @Size(min = 6, max = 100, message = "A nova senha deve ter no mínimo 6 caracteres")
+    @Size(max = 100, message = "A nova senha deve ter no máximo 100 caracteres")
+    @StrongPassword
     String newPassword
 ) {}
