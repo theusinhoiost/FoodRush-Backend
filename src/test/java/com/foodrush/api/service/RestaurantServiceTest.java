@@ -138,8 +138,8 @@ class RestaurantServiceTest {
     }
 
     @Test
-    @DisplayName("Deve bloquear abertura do restaurante quando Mercado Pago não estiver conectado")
-    void shouldThrowWhenOpeningRestaurantWithoutMercadoPagoConnected() {
+    @DisplayName("Deve permitir abertura do restaurante mesmo sem Mercado Pago conectado (Pagamento na Entrega)")
+    void shouldAllowOpeningRestaurantWithoutMercadoPagoConnected() {
         UUID restaurantId = UUID.randomUUID();
         User owner = new User();
         owner.setId(UUID.randomUUID());
@@ -148,16 +148,17 @@ class RestaurantServiceTest {
         Restaurant restaurant = new Restaurant();
         restaurant.setId(restaurantId);
         restaurant.setOwner(owner);
+        restaurant.setTradeName("Pizzaria Teste");
         restaurant.setIsOpen(false);
         restaurant.setMpConnected(false);
 
         when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
+        when(restaurantRepository.save(any(Restaurant.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        assertThatThrownBy(() -> restaurantService.toggleOpenStatus(restaurantId, "dono@restaurante.com"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Mercado Pago");
+        RestaurantResponseDTO response = restaurantService.toggleOpenStatus(restaurantId, "dono@restaurante.com");
 
-        verify(restaurantRepository, never()).save(any());
+        assertThat(response.isOpen()).isTrue();
+        verify(restaurantRepository).save(restaurant);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.foodrush.api.dto.request;
 
+import com.foodrush.api.validation.StrongPassword;
 import com.foodrush.api.validation.ValidCPF;
 import com.foodrush.api.validation.ValidPhone;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -25,11 +26,11 @@ public record UserRequestDTO(
   String email,
 
   @Schema(
-    description = "Account password (minimum 6 characters)",
-    example = "123456"
+    description = "Account password (minimum 8 characters, at least 1 uppercase letter and 1 special character)",
+    example = "FoodRush@2026"
   )
   @NotBlank(message = "A senha é obrigatória")
-  @Size(min = 6, message = "A senha deve ter pelo menos 6 caracteres")
+  @StrongPassword
   String password,
 
   @Schema(
