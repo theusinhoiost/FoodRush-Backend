@@ -36,10 +36,30 @@ public record MenuItemSizeRequestDTO(
     @Min(value = 1, message = "Low-stock alert percent must be between 1 and 100")
     @Max(value = 100, message = "Low-stock alert percent must be between 1 and 100")
     @Schema(description = "Alert threshold percentage (1-100)", example = "20", defaultValue = "20")
-    Integer lowStockAlertPercent
+    Integer lowStockAlertPercent,
+
+    @Min(value = 1, message = "Max flavors must be between 1 and 4")
+    @Max(value = 4, message = "Max flavors must be between 1 and 4")
+    @Schema(description = "Maximum pizza flavors allowed for this size (1-4)", example = "2", defaultValue = "1")
+    Integer maxFlavors,
+
+    @Min(value = 1, message = "Slices must be at least 1")
+    @Schema(description = "Optional number of slices for pizza sizes", example = "8")
+    Integer slices
 ) {
   public MenuItemSizeRequestDTO(String name, BigDecimal price, Integer stockQuantity, Boolean available) {
-    this(name, price, stockQuantity, available, stockQuantity, 20);
+    this(name, price, stockQuantity, available, stockQuantity, 20, 1, null);
+  }
+
+  public MenuItemSizeRequestDTO(
+      String name,
+      BigDecimal price,
+      Integer stockQuantity,
+      Boolean available,
+      Integer initialStock,
+      Integer lowStockAlertPercent
+  ) {
+    this(name, price, stockQuantity, available, initialStock, lowStockAlertPercent, 1, null);
   }
 }
 

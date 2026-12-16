@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Menu Categories (Drinks, Sides, Desserts, Combos) & Buildable Half-and-Half Pizzas (`db/migration/V25__add_menu_categories_drinks_and_pizza_support.sql`, `enums/MenuCategory`, `enums/PizzaPricingRule`, `enums/ComplementGroupType`, `service/MenuService`, `service/OrderService`):**
+  - Added `category` (`MAIN`, `PIZZA`, `SIDE`, `DRINK`, `DESSERT`, `COMBO`), `alcoholic` (`+18` flag for beverages), and `pizza_pricing_rule` (`HIGHEST_PRICE`, `AVERAGE_PRICE`) to `menu_items`, `max_flavors` and `slices` to `menu_item_sizes`, and `group_type` (`STANDARD`, `FLAVOR`, `CRUST`) to `complement_groups`.
+  - Updated `OrderService.create()` to validate pizza flavor limits per size, compute half-and-half / multi-flavor pricing by `HIGHEST_PRICE` or `AVERAGE_PRICE` on the server, add crust/standard add-ons on top, and format kitchen/order flavor names (`1/2 ...`, `1/3 ...`).
+  - Seeded realistic drinks (`Coca-Cola Original`, `Guaraná Antarctica`) and buildable pizza flavors/crusts on seeded restaurants via Flyway `V25`.
+  - Added unit tests in `PizzaAndCategoryOrderTest`.
 - **Future Architecture Roadmap (`docs/architecture/FUTURE_CQRS_AND_READ_WRITE_SPLITTING.md`):**
   - Documented the phased evolution plan for PostgreSQL Read/Write Splitting (`AbstractRoutingDataSource` + Read Replica) and full Polyglot CQRS projections powered by the Transactional Outbox Pattern + RabbitMQ.
 - **Multiple Saved User Addresses & Default Address (`db/migration/V23__add_user_addresses_table.sql`, `model/UserAddress`, `service/UserAddressService`, `controller/UserAddressController`):**

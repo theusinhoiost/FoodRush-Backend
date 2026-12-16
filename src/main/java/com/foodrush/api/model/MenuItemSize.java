@@ -43,6 +43,12 @@ public class MenuItemSize {
   @Column(name = "available", nullable = false)
   private Boolean available = true;
 
+  @Column(name = "max_flavors", nullable = false)
+  private Integer maxFlavors = 1;
+
+  @Column(name = "slices")
+  private Integer slices;
+
   public MenuItemSize() {}
 
   @Builder
@@ -55,7 +61,9 @@ public class MenuItemSize {
     Integer initialStock,
     Integer lowStockAlertPercent,
     Long version,
-    Boolean available
+    Boolean available,
+    Integer maxFlavors,
+    Integer slices
   ) {
     this.id = id;
     this.menuItem = menuItem;
@@ -68,6 +76,8 @@ public class MenuItemSize {
     this.lowStockAlertPercent = lowStockAlertPercent != null ? lowStockAlertPercent : 20;
     this.version = version;
     this.available = available != null ? available : true;
+    this.maxFlavors = maxFlavors != null && maxFlavors > 0 ? maxFlavors : 1;
+    this.slices = slices;
   }
 
   public int getStockPercent() {

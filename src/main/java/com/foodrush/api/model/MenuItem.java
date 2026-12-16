@@ -1,5 +1,7 @@
 package com.foodrush.api.model;
 
+import com.foodrush.api.enums.MenuCategory;
+import com.foodrush.api.enums.PizzaPricingRule;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -38,6 +40,17 @@ public class MenuItem {
   @Column(name = "image_key", length = 255)
   private String imageKey;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "category", length = 20, nullable = false)
+  private MenuCategory category = MenuCategory.MAIN;
+
+  @Enumerated(EnumType.STRING)
+  @Column(name = "pizza_pricing_rule", length = 20, nullable = false)
+  private PizzaPricingRule pizzaPricingRule = PizzaPricingRule.HIGHEST_PRICE;
+
+  @Column(name = "alcoholic", nullable = false)
+  private Boolean alcoholic = false;
+
   @OneToMany(
     mappedBy = "menuItem",
     cascade = CascadeType.ALL,
@@ -63,6 +76,9 @@ public class MenuItem {
     BigDecimal basePrice,
     Boolean available,
     String imageKey,
+    MenuCategory category,
+    PizzaPricingRule pizzaPricingRule,
+    Boolean alcoholic,
     List<MenuItemSize> sizes,
     List<ComplementGroup> complementGroups
   ) {
@@ -73,6 +89,9 @@ public class MenuItem {
     this.basePrice = basePrice != null ? basePrice : BigDecimal.ZERO;
     this.available = available != null ? available : true;
     this.imageKey = imageKey;
+    this.category = category != null ? category : MenuCategory.MAIN;
+    this.pizzaPricingRule = pizzaPricingRule != null ? pizzaPricingRule : PizzaPricingRule.HIGHEST_PRICE;
+    this.alcoholic = alcoholic != null ? alcoholic : false;
     this.sizes = sizes != null ? sizes : new ArrayList<>();
     this.complementGroups =
       complementGroups != null ? complementGroups : new ArrayList<>();

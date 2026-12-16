@@ -1,5 +1,6 @@
 package com.foodrush.api.dto.request;
 
+import com.foodrush.api.enums.ComplementGroupType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,19 @@ public record ComplementGroupRequestDTO(
 
     @Valid
     @Schema(description = "List of complement items in this group")
-    List<ComplementItemRequestDTO> items
-) {}
+    List<ComplementItemRequestDTO> items,
+
+    @Schema(description = "Semantic group type (STANDARD, FLAVOR, CRUST)", defaultValue = "STANDARD")
+    ComplementGroupType groupType
+) {
+  public ComplementGroupRequestDTO(
+      String name,
+      Boolean required,
+      Integer minQuantity,
+      Integer maxQuantity,
+      List<ComplementItemRequestDTO> items
+  ) {
+    this(name, required, minQuantity, maxQuantity, items, ComplementGroupType.STANDARD);
+  }
+}
 
