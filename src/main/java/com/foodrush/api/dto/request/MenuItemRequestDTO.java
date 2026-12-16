@@ -1,5 +1,7 @@
 package com.foodrush.api.dto.request;
 
+import com.foodrush.api.enums.MenuCategory;
+import com.foodrush.api.enums.PizzaPricingRule;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
@@ -33,6 +35,26 @@ public record MenuItemRequestDTO(
 
     @Valid
     @Schema(description = "Optional list of customization/complement groups")
-    List<ComplementGroupRequestDTO> complementGroups
-) {}
+    List<ComplementGroupRequestDTO> complementGroups,
+
+    @Schema(description = "Menu category (MAIN, PIZZA, SIDE, DRINK, DESSERT, COMBO)", defaultValue = "MAIN")
+    MenuCategory category,
+
+    @Schema(description = "Pizza flavor pricing strategy (HIGHEST_PRICE or AVERAGE_PRICE)", defaultValue = "HIGHEST_PRICE")
+    PizzaPricingRule pizzaPricingRule,
+
+    @Schema(description = "Whether this drink is alcoholic (+18)", defaultValue = "false")
+    Boolean alcoholic
+) {
+  public MenuItemRequestDTO(
+      String name,
+      String description,
+      BigDecimal basePrice,
+      Boolean available,
+      List<MenuItemSizeRequestDTO> sizes,
+      List<ComplementGroupRequestDTO> complementGroups
+  ) {
+    this(name, description, basePrice, available, sizes, complementGroups, MenuCategory.MAIN, PizzaPricingRule.HIGHEST_PRICE, false);
+  }
+}
 

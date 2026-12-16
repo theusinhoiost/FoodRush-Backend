@@ -9,6 +9,9 @@ import com.foodrush.api.dto.response.ComplementGroupDetailDTO;
 import com.foodrush.api.dto.response.ComplementItemDetailDTO;
 import com.foodrush.api.dto.response.MenuItemResponseDTO;
 import com.foodrush.api.dto.response.MenuItemSizeDetailDTO;
+import com.foodrush.api.enums.ComplementGroupType;
+import com.foodrush.api.enums.MenuCategory;
+import com.foodrush.api.enums.PizzaPricingRule;
 import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.*;
 import com.foodrush.api.repository.MenuItemRepository;
@@ -72,12 +75,21 @@ public class MenuService {
 
     validateRestaurantOwnership(restaurant, authenticatedEmail);
 
+    MenuCategory category = dto.category() != null ? dto.category() : MenuCategory.MAIN;
+    PizzaPricingRule pricingRule = dto.pizzaPricingRule() != null
+        ? dto.pizzaPricingRule()
+        : PizzaPricingRule.HIGHEST_PRICE;
+    boolean alcoholic = Boolean.TRUE.equals(dto.alcoholic()) && category == MenuCategory.DRINK;
+
     MenuItem menuItem = MenuItem.builder()
         .restaurant(restaurant)
         .name(dto.name())
         .description(dto.description())
         .basePrice(dto.basePrice())
         .available(dto.available() != null ? dto.available() : true)
+        .category(category)
+        .pizzaPricingRule(pricingRule)
+        .alcoholic(alcoholic)
         .sizes(new ArrayList<>())
         .complementGroups(new ArrayList<>())
         .build();
@@ -89,6 +101,7 @@ public class MenuService {
             ? sizeDTO.initialStock()
             : Math.max(qty, 1);
         int alertPercent = sizeDTO.lowStockAlertPercent() != null ? sizeDTO.lowStockAlertPercent() : 20;
+        int maxFlavors = sizeDTO.maxFlavors() != null && sizeDTO.maxFlavors() > 0 ? sizeDTO.maxFlavors() : 1;
         MenuItemSize size = MenuItemSize.builder()
             .menuItem(menuItem)
             .name(sizeDTO.name())
@@ -97,6 +110,8 @@ public class MenuService {
             .initialStock(initialStock)
             .lowStockAlertPercent(alertPercent)
             .available(sizeDTO.available() != null ? sizeDTO.available() : true)
+            .maxFlavors(maxFlavors)
+            .slices(sizeDTO.slices())
             .build();
         menuItem.getSizes().add(size);
       }
@@ -104,12 +119,16 @@ public class MenuService {
 
     if (dto.complementGroups() != null) {
       for (ComplementGroupRequestDTO groupDTO : dto.complementGroups()) {
+        ComplementGroupType groupType = groupDTO.groupType() != null
+            ? groupDTO.groupType()
+            : ComplementGroupType.STANDARD;
         ComplementGroup group = ComplementGroup.builder()
             .menuItem(menuItem)
             .name(groupDTO.name())
             .required(groupDTO.required() != null ? groupDTO.required() : false)
             .minQuantity(groupDTO.minQuantity() != null ? groupDTO.minQuantity() : 0)
             .maxQuantity(groupDTO.maxQuantity() != null ? groupDTO.maxQuantity() : 1)
+            .groupType(groupType)
             .items(new ArrayList<>())
             .build();
 
@@ -260,7 +279,9 @@ public class MenuService {
         s.getLowStockAlertPercent(),
         s.getStockPercent(),
         s.isLowStock(),
-        s.getAvailable()
+        s.getAvailable(),
+        s.getMaxFlavors() != null ? s.getMaxFlavors() : 1,
+        s.getSlices()
     );
   }
 
@@ -278,7 +299,13 @@ public class MenuService {
               : List.of();
 
           return new ComplementGroupDetailDTO(
-              g.getId(), g.getName(), g.getRequired(), g.getMinQuantity(), g.getMaxQuantity(), itemDTOs
+              g.getId(),
+              g.getName(),
+              g.getRequired(),
+              g.getMinQuantity(),
+              g.getMaxQuantity(),
+              itemDTOs,
+              g.getGroupType() != null ? g.getGroupType() : ComplementGroupType.STANDARD
           );
         }).toList()
         : List.of();
@@ -296,7 +323,10 @@ public class MenuService {
         item.getAvailable(),
         sizeDTOs,
         groupDTOs,
-        imageUrl
+        imageUrl,
+        item.getCategory() != null ? item.getCategory() : MenuCategory.MAIN,
+        item.getPizzaPricingRule() != null ? item.getPizzaPricingRule() : PizzaPricingRule.HIGHEST_PRICE,
+        Boolean.TRUE.equals(item.getAlcoholic())
     );
   }
 }

@@ -1,12 +1,14 @@
 package com.foodrush.api.dto.response;
 
+import com.foodrush.api.enums.MenuCategory;
+import com.foodrush.api.enums.PizzaPricingRule;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
-@Schema(description = "Full menu item response including sizes, inventory, and complement groups")
+@Schema(description = "Full menu item response including sizes, inventory, category, pizza rules, and complement groups")
 public record MenuItemResponseDTO(
     @Schema(description = "Unique UUID of the menu item")
     UUID id,
@@ -36,7 +38,31 @@ public record MenuItemResponseDTO(
         description = "Temporary presigned URL for the dish image",
         example = "https://storage.railway.app/bucket/menu-items/cccccccc-cccc-cccc-cccc-ccccccccccc1/dish.webp"
     )
-    String imageUrl
-) implements Serializable {}
+    String imageUrl,
+
+    @Schema(description = "Menu category (MAIN, PIZZA, SIDE, DRINK, DESSERT, COMBO)", example = "MAIN")
+    MenuCategory category,
+
+    @Schema(description = "Pizza flavor pricing strategy (HIGHEST_PRICE or AVERAGE_PRICE)", example = "HIGHEST_PRICE")
+    PizzaPricingRule pizzaPricingRule,
+
+    @Schema(description = "Whether this beverage is alcoholic (+18)", example = "false")
+    Boolean alcoholic
+) implements Serializable {
+  public MenuItemResponseDTO(
+      UUID id,
+      UUID restaurantId,
+      String name,
+      String description,
+      BigDecimal basePrice,
+      Boolean available,
+      List<MenuItemSizeDetailDTO> sizes,
+      List<ComplementGroupDetailDTO> complementGroups,
+      String imageUrl
+  ) {
+    this(id, restaurantId, name, description, basePrice, available, sizes, complementGroups, imageUrl,
+        MenuCategory.MAIN, PizzaPricingRule.HIGHEST_PRICE, false);
+  }
+}
 
 

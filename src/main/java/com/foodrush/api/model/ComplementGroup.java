@@ -1,6 +1,7 @@
 package com.foodrush.api.model;
 
 
+import com.foodrush.api.enums.ComplementGroupType;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -36,6 +37,10 @@ public class ComplementGroup {
     @Column(name = "max_quantity", nullable = false)
     private Integer maxQuantity = 1;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "group_type", length = 20, nullable = false)
+    private ComplementGroupType groupType = ComplementGroupType.STANDARD;
+
     @OneToMany(mappedBy = "group", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ComplementItem> items = new ArrayList<>();
 
@@ -43,13 +48,14 @@ public class ComplementGroup {
     }
 
     @Builder
-    public ComplementGroup(UUID id, MenuItem menuItem, String name, Boolean required, Integer minQuantity, Integer maxQuantity, List<ComplementItem> items) {
+    public ComplementGroup(UUID id, MenuItem menuItem, String name, Boolean required, Integer minQuantity, Integer maxQuantity, ComplementGroupType groupType, List<ComplementItem> items) {
         this.id = id;
         this.menuItem = menuItem;
         this.name = name;
         this.required = required != null ? required : false;
         this.minQuantity = minQuantity != null ? minQuantity : 0;
         this.maxQuantity = maxQuantity != null ? maxQuantity : 1;
+        this.groupType = groupType != null ? groupType : ComplementGroupType.STANDARD;
         this.items = items != null ? items : new ArrayList<>();
     }
 

@@ -1,5 +1,6 @@
 package com.foodrush.api.dto.response;
 
+import com.foodrush.api.enums.ComplementGroupType;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.io.Serializable;
 import java.util.List;
@@ -23,7 +24,21 @@ public record ComplementGroupDetailDTO(
     Integer maxQuantity,
 
     @Schema(description = "Items belonging to this group")
-    List<ComplementItemDetailDTO> items
-) implements Serializable {}
+    List<ComplementItemDetailDTO> items,
+
+    @Schema(description = "Semantic group type (STANDARD, FLAVOR, CRUST)", example = "STANDARD")
+    ComplementGroupType groupType
+) implements Serializable {
+  public ComplementGroupDetailDTO(
+      UUID id,
+      String name,
+      Boolean required,
+      Integer minQuantity,
+      Integer maxQuantity,
+      List<ComplementItemDetailDTO> items
+  ) {
+    this(id, name, required, minQuantity, maxQuantity, items, ComplementGroupType.STANDARD);
+  }
+}
 
 
