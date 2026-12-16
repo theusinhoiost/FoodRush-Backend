@@ -32,7 +32,27 @@ public record MenuItemSizeDetailDTO(
     Boolean lowStock,
 
     @Schema(description = "Availability status")
-    Boolean available
-) implements Serializable {}
+    Boolean available,
+
+    @Schema(description = "Maximum flavors allowed for buildable pizzas", example = "2")
+    Integer maxFlavors,
+
+    @Schema(description = "Optional number of slices for pizza sizes", example = "8")
+    Integer slices
+) implements Serializable {
+  public MenuItemSizeDetailDTO(
+      UUID id,
+      String name,
+      BigDecimal price,
+      Integer stockQuantity,
+      Integer initialStock,
+      Integer lowStockAlertPercent,
+      Integer stockPercent,
+      Boolean lowStock,
+      Boolean available
+  ) {
+    this(id, name, price, stockQuantity, initialStock, lowStockAlertPercent, stockPercent, lowStock, available, 1, null);
+  }
+}
 
 

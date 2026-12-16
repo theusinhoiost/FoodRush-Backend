@@ -7,8 +7,11 @@ import com.foodrush.api.dto.response.OrderItemComplementResponseDTO;
 import com.foodrush.api.dto.response.OrderItemResponseDTO;
 import com.foodrush.api.dto.response.OrderResponseDTO;
 import com.foodrush.api.dto.response.PageResponseDTO;
+import com.foodrush.api.enums.ComplementGroupType;
+import com.foodrush.api.enums.MenuCategory;
 import com.foodrush.api.enums.OrderPaymentMethod;
 import com.foodrush.api.enums.OrderStatus;
+import com.foodrush.api.enums.PizzaPricingRule;
 import com.foodrush.api.enums.RoleType;
 import com.foodrush.api.event.OrderStatusChangedEvent;
 import com.foodrush.api.exception.BusinessException;
@@ -197,9 +200,12 @@ public class OrderService {
         unitPrice = menuItem.getBasePrice();
       }
 
-      // Calculate complements and validate complement groups
+      // Calculate complements and validate complement groups (with buildable PIZZA flavor pricing)
+      boolean isPizza = menuItem.getCategory() == MenuCategory.PIZZA;
       BigDecimal complementsSubtotal = BigDecimal.ZERO;
       List<OrderItemComplement> complementEntities = new ArrayList<>();
+      List<OrderItemComplement> flavorEntities = new ArrayList<>();
+      List<BigDecimal> flavorPrices = new ArrayList<>();
       Map<UUID, Integer> selectedQtyByGroup = new HashMap<>();
 
       if (itemDTO.complements() != null) {
@@ -220,13 +226,14 @@ public class OrderService {
 
           int compQty = compDTO.quantity() != null && compDTO.quantity() > 0 ? compDTO.quantity() : 1;
           BigDecimal compPrice = complementItem.getPrice() != null ? complementItem.getPrice() : BigDecimal.ZERO;
+          boolean isFlavorOption = isPizza
+              && complementItem.getGroup() != null
+              && complementItem.getGroup().getGroupType() == ComplementGroupType.FLAVOR;
 
           if (complementItem.getGroup() != null) {
             UUID groupId = complementItem.getGroup().getId();
             selectedQtyByGroup.put(groupId, selectedQtyByGroup.getOrDefault(groupId, 0) + compQty);
           }
-
-          complementsSubtotal = complementsSubtotal.add(compPrice.multiply(BigDecimal.valueOf(compQty)));
 
           OrderItemComplement complement = OrderItemComplement.builder()
               .complementItem(complementItem)
@@ -235,7 +242,49 @@ public class OrderService {
               .quantity(compQty)
               .build();
 
+          if (isFlavorOption) {
+            BigDecimal effectiveFlavorPrice = compPrice.compareTo(BigDecimal.ZERO) > 0 ? compPrice : unitPrice;
+            for (int f = 0; f < compQty; f++) {
+              flavorPrices.add(effectiveFlavorPrice);
+            }
+            flavorEntities.add(complement);
+          } else {
+            complementsSubtotal = complementsSubtotal.add(compPrice.multiply(BigDecimal.valueOf(compQty)));
+          }
+
           complementEntities.add(complement);
+        }
+      }
+
+      if (isPizza && !flavorPrices.isEmpty()) {
+        int maxAllowedFlavors = selectedSize != null && selectedSize.getMaxFlavors() != null && selectedSize.getMaxFlavors() > 0
+            ? selectedSize.getMaxFlavors()
+            : Integer.MAX_VALUE;
+        if (flavorPrices.size() > maxAllowedFlavors) {
+          throw new BusinessException(String.format(
+              "Size '%s' of pizza '%s' allows at most %d flavor(s) (selected: %d)",
+              selectedSize != null ? selectedSize.getName() : "default",
+              menuItem.getName(), maxAllowedFlavors, flavorPrices.size()));
+        }
+
+        PizzaPricingRule rule = menuItem.getPizzaPricingRule() != null
+            ? menuItem.getPizzaPricingRule()
+            : PizzaPricingRule.HIGHEST_PRICE;
+        if (rule == PizzaPricingRule.AVERAGE_PRICE) {
+          BigDecimal sum = flavorPrices.stream().reduce(BigDecimal.ZERO, BigDecimal::add);
+          unitPrice = sum.divide(BigDecimal.valueOf(flavorPrices.size()), 2, java.math.RoundingMode.HALF_UP);
+        } else {
+          unitPrice = flavorPrices.stream().max(BigDecimal::compareTo).orElse(unitPrice);
+        }
+
+        if (flavorEntities.size() > 1) {
+          String fractionPrefix = "1/" + flavorEntities.size() + " ";
+          for (OrderItemComplement flavorComp : flavorEntities) {
+            flavorComp.setName(fractionPrefix + flavorComp.getName());
+            flavorComp.setPrice(BigDecimal.ZERO);
+          }
+        } else {
+          flavorEntities.get(0).setPrice(BigDecimal.ZERO);
         }
       }
 
@@ -253,10 +302,15 @@ public class OrderService {
                 menuItem.getName(), minRequired, group.getName(), selectedCount));
           }
 
-          if (group.getMaxQuantity() != null && group.getMaxQuantity() > 0 && selectedCount > group.getMaxQuantity()) {
+          int effectiveMax = (isPizza && group.getGroupType() == ComplementGroupType.FLAVOR
+              && selectedSize != null && selectedSize.getMaxFlavors() != null && selectedSize.getMaxFlavors() > 0)
+              ? selectedSize.getMaxFlavors()
+              : (group.getMaxQuantity() != null ? group.getMaxQuantity() : 0);
+
+          if (effectiveMax > 0 && selectedCount > effectiveMax) {
             throw new BusinessException(String.format(
                 "Menu item '%s' allows at most %d option(s) for complement group '%s' (selected: %d)",
-                menuItem.getName(), group.getMaxQuantity(), group.getName(), selectedCount));
+                menuItem.getName(), effectiveMax, group.getName(), selectedCount));
           }
         }
       }
