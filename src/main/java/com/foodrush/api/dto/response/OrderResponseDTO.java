@@ -65,8 +65,60 @@ public record OrderResponseDTO(
     OrderPaymentMethod paymentMethod,
 
     @Schema(description = "Bill value the customer needs change for when paying with cash on delivery")
-    BigDecimal changeFor
+    BigDecimal changeFor,
+
+    @Schema(description = "Coupon code applied to this order, if any")
+    String couponCode,
+
+    @Schema(description = "Discount amount subtracted from order total")
+    BigDecimal discountAmount
 ) {
+  public OrderResponseDTO(
+      UUID id,
+      UUID customerId,
+      String customerName,
+      UUID restaurantId,
+      String restaurantName,
+      OrderStatus status,
+      BigDecimal subtotal,
+      BigDecimal deliveryFee,
+      BigDecimal total,
+      String deliveryAddress,
+      String idempotencyKey,
+      OffsetDateTime createdAt,
+      OffsetDateTime updatedAt,
+      List<OrderItemResponseDTO> items,
+      String cancellationReason,
+      String cancelledBy,
+      OffsetDateTime cancelledAt,
+      OrderPaymentMethod paymentMethod,
+      BigDecimal changeFor
+  ) {
+    this(
+        id,
+        customerId,
+        customerName,
+        restaurantId,
+        restaurantName,
+        status,
+        subtotal,
+        deliveryFee,
+        total,
+        deliveryAddress,
+        idempotencyKey,
+        createdAt,
+        updatedAt,
+        items,
+        cancellationReason,
+        cancelledBy,
+        cancelledAt,
+        paymentMethod,
+        changeFor,
+        null,
+        BigDecimal.ZERO
+    );
+  }
+
   public OrderResponseDTO(
       UUID id,
       UUID customerId,

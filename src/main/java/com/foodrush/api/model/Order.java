@@ -76,6 +76,12 @@ public class Order {
   @Column(name = "created_at", nullable = false, updatable = false)
   private OffsetDateTime createdAt;
 
+  @Column(name = "coupon_code", length = 40)
+  private String couponCode;
+
+  @Column(name = "discount_amount", precision = 10, scale = 2, nullable = false)
+  private BigDecimal discountAmount = BigDecimal.ZERO;
+
   @UpdateTimestamp
   @Column(name = "updated_at", nullable = false)
   private OffsetDateTime updatedAt;
@@ -106,6 +112,8 @@ public class Order {
     String cancellationReason,
     String cancelledBy,
     OffsetDateTime cancelledAt,
+    String couponCode,
+    BigDecimal discountAmount,
     OffsetDateTime createdAt,
     OffsetDateTime updatedAt,
     List<OrderItem> items
@@ -124,6 +132,8 @@ public class Order {
     this.cancellationReason = cancellationReason;
     this.cancelledBy = cancelledBy;
     this.cancelledAt = cancelledAt;
+    this.couponCode = couponCode;
+    this.discountAmount = discountAmount != null ? discountAmount : BigDecimal.ZERO;
     this.createdAt = createdAt;
     this.updatedAt = updatedAt;
     this.items = items != null ? items : new ArrayList<>();
