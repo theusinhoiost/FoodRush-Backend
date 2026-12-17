@@ -319,6 +319,10 @@ public class OrderService {
       BigDecimal lineTotal = singleItemTotal.multiply(BigDecimal.valueOf(itemDTO.quantity()));
       calculatedSubtotal = calculatedSubtotal.add(lineTotal);
 
+      String sanitizedNotes = itemDTO.notes() != null && !itemDTO.notes().isBlank()
+          ? itemDTO.notes().trim()
+          : null;
+
       OrderItem orderItem = OrderItem.builder()
           .order(order)
           .menuItem(menuItem)
@@ -326,6 +330,7 @@ public class OrderService {
           .quantity(itemDTO.quantity())
           .unitPrice(unitPrice)
           .totalPrice(lineTotal)
+          .notes(sanitizedNotes)
           .complements(new ArrayList<>())
           .build();
 
@@ -626,7 +631,8 @@ public class OrderService {
         item.getQuantity(),
         item.getUnitPrice(),
         item.getTotalPrice(),
-        compDTOs
+        compDTOs,
+        item.getNotes()
     );
   }
 

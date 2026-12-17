@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Per-Item Kitchen Notes (`db/migration/V27__add_notes_to_order_items.sql`, `model/OrderItem`, `dto/request/OrderItemRequestDTO`, `dto/response/OrderItemResponseDTO`, `service/OrderService`):**
+  - Added optional `notes` (`VARCHAR(255)`) column on `order_items` allowing customers to attach preparation notes (e.g., `"Sem cebola"`, `"Carne ao ponto"`) per item, persisted and exposed to KDS/order details.
 - **Strong Password Policy & Seed Reset (`validation/StrongPassword`, `db/migration/V26__update_seed_passwords_to_strong_policy.sql`):**
   - Added `@StrongPassword` constraint (minimum 8 characters, at least 1 uppercase letter and 1 special character) to `UserRequestDTO` and `ResetPasswordRequestDTO` while keeping `/auth/login` backward-compatible.
   - Added Flyway migration `V26` resetting all seeded mock accounts to the new strong password `FoodRush@2026`.
