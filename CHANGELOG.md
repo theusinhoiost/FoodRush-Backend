@@ -8,8 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- **Per-Item Kitchen Notes (`db/migration/V27__add_notes_to_order_items.sql`, `model/OrderItem`, `dto/request/OrderItemRequestDTO`, `dto/response/OrderItemResponseDTO`, `service/OrderService`):**
-  - Added optional `notes` (`VARCHAR(255)`) column on `order_items` allowing customers to attach preparation notes (e.g., `"Sem cebola"`, `"Carne ao ponto"`) per item, persisted and exposed to KDS/order details.
+- **Coupons System — Store & Global Platform Coupons (`db/migration/V28__create_coupons_tables.sql`, `model/Coupon`, `model/CouponUsage`, `service/CouponService`, `controller/CouponController`, `service/OrderService`):**
+  - Added `coupons` and `coupon_usages` tables plus `orders.coupon_code` and `orders.discount_amount`, supporting both store-owned coupons (`RESTAURANT`/`ADMIN`) and global platform coupons (`ADMIN` only, `restaurant_id IS NULL`).
+  - Supported `PERCENTAGE` (with optional `maxDiscount` cap), `FIXED`, and `FREE_DELIVERY` discount types, minimum order value, start/expiration windows, global `maxUses`, and per-user `maxUsesPerUser`.
+  - Enforced server-side revalidation with pessimistic row locking (`FOR UPDATE`) in `OrderService.create()` and automatic quota release on order cancellation.
+  - Seeded sample coupons (`FOODRUSH10` global and `BURGER15` store) and added unit tests in `CouponServiceTest`.
 - **Strong Password Policy & Seed Reset (`validation/StrongPassword`, `db/migration/V26__update_seed_passwords_to_strong_policy.sql`):**
   - Added `@StrongPassword` constraint (minimum 8 characters, at least 1 uppercase letter and 1 special character) to `UserRequestDTO` and `ResetPasswordRequestDTO` while keeping `/auth/login` backward-compatible.
   - Added Flyway migration `V26` resetting all seeded mock accounts to the new strong password `FoodRush@2026`.
