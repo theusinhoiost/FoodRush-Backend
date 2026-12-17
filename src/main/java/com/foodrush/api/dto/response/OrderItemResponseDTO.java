@@ -32,6 +32,23 @@ public record OrderItemResponseDTO(
     BigDecimal totalPrice,
 
     @Schema(description = "Complements or add-ons included in this item")
-    List<OrderItemComplementResponseDTO> complements
-) {}
+    List<OrderItemComplementResponseDTO> complements,
+
+    @Schema(description = "Optional kitchen preparation notes for this item", example = "Sem cebola, carne ao ponto")
+    String notes
+) {
+  public OrderItemResponseDTO(
+      UUID id,
+      UUID menuItemId,
+      String menuItemName,
+      UUID sizeId,
+      String sizeName,
+      Integer quantity,
+      BigDecimal unitPrice,
+      BigDecimal totalPrice,
+      List<OrderItemComplementResponseDTO> complements
+  ) {
+    this(id, menuItemId, menuItemName, sizeId, sizeName, quantity, unitPrice, totalPrice, complements, null);
+  }
+}
 

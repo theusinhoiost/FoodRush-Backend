@@ -8,6 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Coupons System — Store & Global Platform Coupons (`db/migration/V28__create_coupons_tables.sql`, `model/Coupon`, `model/CouponUsage`, `service/CouponService`, `controller/CouponController`, `service/OrderService`):**
+  - Added `coupons` and `coupon_usages` tables plus `orders.coupon_code` and `orders.discount_amount`, supporting both store-owned coupons (`RESTAURANT`/`ADMIN`) and global platform coupons (`ADMIN` only, `restaurant_id IS NULL`).
+  - Supported `PERCENTAGE` (with optional `maxDiscount` cap), `FIXED`, and `FREE_DELIVERY` discount types, minimum order value, start/expiration windows, global `maxUses`, and per-user `maxUsesPerUser`.
+  - Enforced server-side revalidation with pessimistic row locking (`FOR UPDATE`) in `OrderService.create()` and automatic quota release on order cancellation.
+  - Seeded sample coupons (`FOODRUSH10` global and `BURGER15` store) and added unit tests in `CouponServiceTest`.
+- **Strong Password Policy & Seed Reset (`validation/StrongPassword`, `db/migration/V26__update_seed_passwords_to_strong_policy.sql`):**
+  - Added `@StrongPassword` constraint (minimum 8 characters, at least 1 uppercase letter and 1 special character) to `UserRequestDTO` and `ResetPasswordRequestDTO` while keeping `/auth/login` backward-compatible.
+  - Added Flyway migration `V26` resetting all seeded mock accounts to the new strong password `FoodRush@2026`.
+  - Allowed restaurants to open/close without requiring prior Mercado Pago connection (now that Pay on Delivery is supported).
+  - Added `StrongPasswordValidatorTest` and updated `RestaurantServiceTest`.
 - **Menu Categories (Drinks, Sides, Desserts, Combos) & Buildable Half-and-Half Pizzas (`db/migration/V25__add_menu_categories_drinks_and_pizza_support.sql`, `enums/MenuCategory`, `enums/PizzaPricingRule`, `enums/ComplementGroupType`, `service/MenuService`, `service/OrderService`):**
   - Added `category` (`MAIN`, `PIZZA`, `SIDE`, `DRINK`, `DESSERT`, `COMBO`), `alcoholic` (`+18` flag for beverages), and `pizza_pricing_rule` (`HIGHEST_PRICE`, `AVERAGE_PRICE`) to `menu_items`, `max_flavors` and `slices` to `menu_item_sizes`, and `group_type` (`STANDARD`, `FLAVOR`, `CRUST`) to `complement_groups`.
   - Updated `OrderService.create()` to validate pizza flavor limits per size, compute half-and-half / multi-flavor pricing by `HIGHEST_PRICE` or `AVERAGE_PRICE` on the server, add crust/standard add-ons on top, and format kitchen/order flavor names (`1/2 ...`, `1/3 ...`).

@@ -45,6 +45,9 @@ public class OrderItem {
     @Column(name = "total_price", precision = 10, scale = 2, nullable = false)
     private BigDecimal totalPrice;
 
+    @Column(name = "notes", length = 255)
+    private String notes;
+
     @BatchSize(size = 50)
     @OneToMany(mappedBy = "orderItem", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<OrderItemComplement> complements = new ArrayList<>();
@@ -53,7 +56,7 @@ public class OrderItem {
     }
 
     @Builder
-    public OrderItem(UUID id, Order order, MenuItem menuItem, MenuItemSize size, Integer quantity, BigDecimal unitPrice, BigDecimal totalPrice, List<OrderItemComplement> complements) {
+    public OrderItem(UUID id, Order order, MenuItem menuItem, MenuItemSize size, Integer quantity, BigDecimal unitPrice, BigDecimal totalPrice, String notes, List<OrderItemComplement> complements) {
         this.id = id;
         this.order = order;
         this.menuItem = menuItem;
@@ -61,6 +64,7 @@ public class OrderItem {
         this.quantity = quantity;
         this.unitPrice = unitPrice;
         this.totalPrice = totalPrice;
+        this.notes = notes;
         this.complements = complements != null ? complements : new ArrayList<>();
     }
 

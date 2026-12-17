@@ -53,6 +53,9 @@ public class OrderService {
   @Autowired(required = false)
   private RestaurantScheduleService restaurantScheduleService;
 
+  @Autowired(required = false)
+  private CouponService couponService;
+
   @Transactional
   public OrderResponseDTO create(OrderCreateRequestDTO dto) {
     // 1. Idempotency Check
@@ -319,6 +322,10 @@ public class OrderService {
       BigDecimal lineTotal = singleItemTotal.multiply(BigDecimal.valueOf(itemDTO.quantity()));
       calculatedSubtotal = calculatedSubtotal.add(lineTotal);
 
+      String sanitizedNotes = itemDTO.notes() != null && !itemDTO.notes().isBlank()
+          ? itemDTO.notes().trim()
+          : null;
+
       OrderItem orderItem = OrderItem.builder()
           .order(order)
           .menuItem(menuItem)
@@ -326,6 +333,7 @@ public class OrderService {
           .quantity(itemDTO.quantity())
           .unitPrice(unitPrice)
           .totalPrice(lineTotal)
+          .notes(sanitizedNotes)
           .complements(new ArrayList<>())
           .build();
 
@@ -338,7 +346,24 @@ public class OrderService {
     }
 
     order.setSubtotal(calculatedSubtotal);
-    BigDecimal finalTotal = calculatedSubtotal.add(order.getDeliveryFee());
+    BigDecimal discountAmount = BigDecimal.ZERO;
+    CouponService.AppliedCoupon appliedCoupon = null;
+    if (dto.couponCode() != null && !dto.couponCode().isBlank() && couponService != null) {
+      appliedCoupon = couponService.applyToOrder(
+          dto.couponCode(),
+          customer,
+          restaurant,
+          calculatedSubtotal,
+          order.getDeliveryFee()
+      );
+      discountAmount = appliedCoupon.discountAmount();
+      order.setCouponCode(appliedCoupon.coupon().getCode());
+    }
+    order.setDiscountAmount(discountAmount);
+    BigDecimal finalTotal = calculatedSubtotal
+        .add(order.getDeliveryFee())
+        .subtract(discountAmount)
+        .max(BigDecimal.ZERO);
     order.setTotal(finalTotal);
 
     if (paymentMethod == OrderPaymentMethod.CASH_ON_DELIVERY
@@ -348,6 +373,9 @@ public class OrderService {
     }
 
     Order savedOrder = orderRepository.save(order);
+    if (appliedCoupon != null && couponService != null) {
+      couponService.recordUsage(appliedCoupon.coupon(), customer, savedOrder, discountAmount);
+    }
     log.info("Order successfully created with ID: {} for Customer: {} (paymentMethod={})",
         savedOrder.getId(), customer.getId(), paymentMethod);
 
@@ -544,6 +572,11 @@ public class OrderService {
       }
     }
 
+    // Release coupon usage so customer/store quota is restored on cancellation
+    if (couponService != null) {
+      couponService.releaseUsageForCanceledOrder(order.getId());
+    }
+
     order.setStatus(OrderStatus.CANCELED);
     order.setCancellationReason(resolvedReason);
     order.setCancelledBy(cancelledBy);
@@ -608,7 +641,9 @@ public class OrderService {
         order.getCancelledBy(),
         order.getCancelledAt(),
         order.getPaymentMethod() != null ? order.getPaymentMethod() : OrderPaymentMethod.ONLINE,
-        order.getChangeFor()
+        order.getChangeFor(),
+        order.getCouponCode(),
+        order.getDiscountAmount() != null ? order.getDiscountAmount() : BigDecimal.ZERO
     );
   }
 
@@ -626,7 +661,8 @@ public class OrderService {
         item.getQuantity(),
         item.getUnitPrice(),
         item.getTotalPrice(),
-        compDTOs
+        compDTOs,
+        item.getNotes()
     );
   }
 

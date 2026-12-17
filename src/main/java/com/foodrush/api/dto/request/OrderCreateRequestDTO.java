@@ -36,7 +36,10 @@ public record OrderCreateRequestDTO(
 
     @DecimalMin(value = "0.00", message = "changeFor must be positive")
     @Schema(description = "When paying with CASH_ON_DELIVERY, the bill value the customer needs change for", example = "100.00")
-    BigDecimal changeFor
+    BigDecimal changeFor,
+
+    @Schema(description = "Optional promotional coupon code", example = "FOODRUSH10")
+    String couponCode
 ) {
   public OrderCreateRequestDTO(
       UUID customerId,
@@ -45,6 +48,18 @@ public record OrderCreateRequestDTO(
       String idempotencyKey,
       List<OrderItemRequestDTO> items
   ) {
-    this(customerId, restaurantId, deliveryAddress, idempotencyKey, items, OrderPaymentMethod.ONLINE, null);
+    this(customerId, restaurantId, deliveryAddress, idempotencyKey, items, OrderPaymentMethod.ONLINE, null, null);
+  }
+
+  public OrderCreateRequestDTO(
+      UUID customerId,
+      UUID restaurantId,
+      String deliveryAddress,
+      String idempotencyKey,
+      List<OrderItemRequestDTO> items,
+      OrderPaymentMethod paymentMethod,
+      BigDecimal changeFor
+  ) {
+    this(customerId, restaurantId, deliveryAddress, idempotencyKey, items, paymentMethod, changeFor, null);
   }
 }
