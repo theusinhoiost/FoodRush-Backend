@@ -123,7 +123,8 @@ class PizzaAndCategoryOrderTest {
                 new OrderItemComplementRequestDTO(fx.calabresa.getId(), 1),
                 new OrderItemComplementRequestDTO(fx.camarao.getId(), 1),
                 new OrderItemComplementRequestDTO(fx.bordaCatupiry.getId(), 1)
-            )
+            ),
+            "  Sem cebola na metade Calabresa  "
         )),
         OrderPaymentMethod.CARD_ON_DELIVERY,
         null
@@ -134,6 +135,7 @@ class PizzaAndCategoryOrderTest {
     // max(54.90, 79.90) = 79.90 + 12.00 (borda) = 91.90 subtotal; + 8.00 delivery = 99.90
     assertThat(response.subtotal()).isEqualByComparingTo("91.90");
     assertThat(response.total()).isEqualByComparingTo("99.90");
+    assertThat(response.items().get(0).notes()).isEqualTo("Sem cebola na metade Calabresa");
     assertThat(response.items().get(0).complements())
         .extracting("name")
         .containsExactly("1/2 Calabresa", "1/2 Camarão", "Borda de Catupiry");
