@@ -44,11 +44,28 @@ public class DeliveryCalculationService {
         restaurant.getLongitude()
     );
 
+    if (
+        restaurant.getMaxDeliveryRadiusKm() != null
+        && distanceKm > restaurant.getMaxDeliveryRadiusKm().doubleValue()
+    ) {
+      throw new BusinessException(
+          String.format(
+              "O endereço informado está a %.2f km e excede o raio máximo de entrega deste restaurante (%.2f km).",
+              distanceKm,
+              restaurant.getMaxDeliveryRadiusKm().doubleValue()
+          )
+      );
+    }
+
     BigDecimal baseFee = restaurant.getBaseDeliveryFee() != null
         ? restaurant.getBaseDeliveryFee()
         : BigDecimal.ZERO;
 
-    BigDecimal distanceFee = DEFAULT_FEE_PER_KM.multiply(BigDecimal.valueOf(distanceKm));
+    BigDecimal feePerKm = restaurant.getFeePerKm() != null
+        ? restaurant.getFeePerKm()
+        : DEFAULT_FEE_PER_KM;
+
+    BigDecimal distanceFee = feePerKm.multiply(BigDecimal.valueOf(distanceKm));
     BigDecimal totalDeliveryFee = baseFee.add(distanceFee).setScale(2, RoundingMode.HALF_UP);
 
     int estimatedMinutes = BASE_PREPARATION_MINUTES + (int) Math.ceil(distanceKm * MINUTES_PER_KM);
@@ -58,7 +75,7 @@ public class DeliveryCalculationService {
         restaurant.getTradeName(),
         distanceKm,
         baseFee,
-        DEFAULT_FEE_PER_KM,
+        feePerKm,
         totalDeliveryFee,
         estimatedMinutes
     );
@@ -86,18 +103,25 @@ public class DeliveryCalculationService {
       throw new BusinessException("Customer coordinates are mandatory for nearby search");
     }
 
-    return restaurantRepository.findAll()
+    double safeRadiusKm = Math.max(0.1, radiusKm);
+    double lat = customerLat.doubleValue();
+    double lon = customerLon.doubleValue();
+
+    // Pre-filter bounding box so PostgreSQL can use idx_restaurants_lat_lon before computing Haversine
+    double latDelta = safeRadiusKm / 111.0;
+    double cosLat = Math.max(0.01, Math.abs(Math.cos(Math.toRadians(lat))));
+    double lonDelta = safeRadiusKm / (111.0 * cosLat);
+
+    return restaurantRepository.findNearbyRestaurants(
+            lat,
+            lon,
+            safeRadiusKm,
+            lat - latDelta,
+            lat + latDelta,
+            lon - lonDelta,
+            lon + lonDelta
+        )
         .stream()
-        .filter(r -> r.getLatitude() != null && r.getLongitude() != null)
-        .filter(r -> {
-          double dist = GeoDistanceUtils.calculateDistanceKm(
-              customerLat,
-              customerLon,
-              r.getLatitude(),
-              r.getLongitude()
-          );
-          return dist <= radiusKm;
-        })
         .map(r -> RestaurantResponseDTO.fromEntity(
             r,
             storageService != null ? storageService.generatePresignedUrl(r.getImageKey()) : null,

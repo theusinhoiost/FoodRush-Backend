@@ -41,4 +41,41 @@ public interface RestaurantRepository extends JpaRepository<Restaurant, UUID> {
   long countByIsOpen(Boolean isOpen);
 
   long countByMpConnectedTrue();
+
+  @Query(
+    value = """
+      SELECT r.*
+      FROM restaurants r
+      WHERE r.latitude BETWEEN :minLat AND :maxLat
+        AND r.longitude BETWEEN :minLon AND :maxLon
+        AND (
+          6371.0 * acos(
+            LEAST(1.0, GREATEST(-1.0,
+              cos(radians(:lat)) * cos(radians(r.latitude)) *
+              cos(radians(r.longitude) - radians(:lon)) +
+              sin(radians(:lat)) * sin(radians(r.latitude))
+            ))
+          )
+        ) <= :radiusKm
+      ORDER BY (
+        6371.0 * acos(
+          LEAST(1.0, GREATEST(-1.0,
+            cos(radians(:lat)) * cos(radians(r.latitude)) *
+            cos(radians(r.longitude) - radians(:lon)) +
+            sin(radians(:lat)) * sin(radians(r.latitude))
+          ))
+        )
+      ) ASC
+      """,
+    nativeQuery = true
+  )
+  List<Restaurant> findNearbyRestaurants(
+    @Param("lat") double lat,
+    @Param("lon") double lon,
+    @Param("radiusKm") double radiusKm,
+    @Param("minLat") double minLat,
+    @Param("maxLat") double maxLat,
+    @Param("minLon") double minLon,
+    @Param("maxLon") double maxLon
+  );
 }
