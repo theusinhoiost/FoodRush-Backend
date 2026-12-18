@@ -99,7 +99,13 @@ public record RestaurantResponseDTO(
     description = "Maximum delivery radius in kilometers (null means no limit)",
     example = "10.00"
   )
-  BigDecimal maxDeliveryRadiusKm
+  BigDecimal maxDeliveryRadiusKm,
+
+  @Schema(
+    description = "Minimum order subtotal required to place an order in BRL",
+    example = "25.00"
+  )
+  BigDecimal minOrderValue
 ) implements Serializable {
   public RestaurantResponseDTO(
     UUID id,
@@ -123,7 +129,7 @@ public record RestaurantResponseDTO(
       id, ownerId, tradeName, cnpj, baseDeliveryFee, latitude, longitude,
       address, isOpen, commissionRate, mpConnected, mpCollectorId,
       imageUrl, bannerUrl, autoScheduleEnabled, closedReason,
-      new BigDecimal("1.50"), null
+      new BigDecimal("1.50"), null, BigDecimal.ZERO
     );
   }
   public RestaurantResponseDTO(
@@ -190,7 +196,8 @@ public record RestaurantResponseDTO(
       Boolean.TRUE.equals(restaurant.getAutoScheduleEnabled()),
       closedReason,
       restaurant.getFeePerKm() != null ? restaurant.getFeePerKm() : new BigDecimal("1.50"),
-      restaurant.getMaxDeliveryRadiusKm()
+      restaurant.getMaxDeliveryRadiusKm(),
+      restaurant.getMinOrderValue() != null ? restaurant.getMinOrderValue() : BigDecimal.ZERO
     );
   }
 }

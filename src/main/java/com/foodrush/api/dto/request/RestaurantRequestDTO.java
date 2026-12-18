@@ -80,7 +80,17 @@ public record RestaurantRequestDTO(
     value = "0.50",
     message = "O raio máximo de entrega deve ser de pelo menos 0,5 km"
   )
-  BigDecimal maxDeliveryRadiusKm
+  BigDecimal maxDeliveryRadiusKm,
+
+  @Schema(
+    description = "Minimum order subtotal required to place an order in BRL (defaults to 0.00)",
+    example = "25.00"
+  )
+  @DecimalMin(
+    value = "0.00",
+    message = "O pedido mínimo não pode ser negativo"
+  )
+  BigDecimal minOrderValue
 ) {
   public RestaurantRequestDTO(
     UUID ownerId,
@@ -90,6 +100,19 @@ public record RestaurantRequestDTO(
     BigDecimal baseDeliveryFee,
     AddressRequestDTO address
   ) {
-    this(ownerId, tradeName, cnpj, phone, baseDeliveryFee, address, null, null);
+    this(ownerId, tradeName, cnpj, phone, baseDeliveryFee, address, null, null, null);
+  }
+
+  public RestaurantRequestDTO(
+    UUID ownerId,
+    String tradeName,
+    String cnpj,
+    String phone,
+    BigDecimal baseDeliveryFee,
+    AddressRequestDTO address,
+    BigDecimal feePerKm,
+    BigDecimal maxDeliveryRadiusKm
+  ) {
+    this(ownerId, tradeName, cnpj, phone, baseDeliveryFee, address, feePerKm, maxDeliveryRadiusKm, null);
   }
 }

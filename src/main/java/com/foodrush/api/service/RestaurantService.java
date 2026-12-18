@@ -99,6 +99,7 @@ public class RestaurantService {
       .baseDeliveryFee(dto.baseDeliveryFee())
       .feePerKm(dto.feePerKm() != null ? dto.feePerKm() : new BigDecimal("1.50"))
       .maxDeliveryRadiusKm(dto.maxDeliveryRadiusKm())
+      .minOrderValue(dto.minOrderValue() != null ? dto.minOrderValue() : BigDecimal.ZERO)
       .latitude(resolvedAddress.getLatitude())
       .longitude(resolvedAddress.getLongitude())
       .address(resolvedAddress)
@@ -217,6 +218,9 @@ public class RestaurantService {
       restaurant.setFeePerKm(dto.feePerKm());
     }
     restaurant.setMaxDeliveryRadiusKm(dto.maxDeliveryRadiusKm());
+    if (dto.minOrderValue() != null) {
+      restaurant.setMinOrderValue(dto.minOrderValue());
+    }
     restaurant.setLatitude(resolvedAddress.getLatitude());
     restaurant.setLongitude(resolvedAddress.getLongitude());
     restaurant.setAddress(resolvedAddress);
@@ -295,6 +299,10 @@ public class RestaurantService {
 
     if (dto.maxDeliveryRadiusKm() != null) {
       restaurant.setMaxDeliveryRadiusKm(dto.maxDeliveryRadiusKm());
+    }
+
+    if (dto.minOrderValue() != null) {
+      restaurant.setMinOrderValue(dto.minOrderValue());
     }
 
     if (dto.address() != null) {

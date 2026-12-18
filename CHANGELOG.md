@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added configurable `fee_per_km` (default `1.50`) and nullable `max_delivery_radius_km` columns to `restaurants`, plus composite index `idx_restaurants_lat_lon` on `(latitude, longitude)`.
   - Replaced in-memory `findAll()` filtering in `DeliveryCalculationService.findNearbyRestaurants()` with a native PostgreSQL bounding-box + Haversine query (`ORDER BY distance ASC`).
   - Enforced per-restaurant `maxDeliveryRadiusKm` in `DeliveryCalculationService.calculateEstimate()` (automatically covering both `/restaurants/{id}/delivery-estimate` and order checkout).
+  - Added `min_order_value` (`db/migration/V30__add_min_order_value_to_restaurants.sql`) and enforced minimum order subtotal in `OrderService.create()` before applying coupons.
   - Updated `DeliveryCalculationServiceTest` with tests for custom `feePerKm`, max radius rejection, and SQL nearby delegation.
 - **Coupons System — Store & Global Platform Coupons (`db/migration/V28__create_coupons_tables.sql`, `model/Coupon`, `model/CouponUsage`, `service/CouponService`, `controller/CouponController`, `service/OrderService`):**
   - Added `coupons` and `coupon_usages` tables plus `orders.coupon_code` and `orders.discount_amount`, supporting both store-owned coupons (`RESTAURANT`/`ADMIN`) and global platform coupons (`ADMIN` only, `restaurant_id IS NULL`).
