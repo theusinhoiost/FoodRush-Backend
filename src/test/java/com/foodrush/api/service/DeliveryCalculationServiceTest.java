@@ -1,10 +1,15 @@
 package com.foodrush.api.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.foodrush.api.dto.response.DeliveryFeeEstimateResponseDTO;
 import com.foodrush.api.dto.response.RestaurantResponseDTO;
+import com.foodrush.api.exception.BusinessException;
 import com.foodrush.api.model.Restaurant;
 import com.foodrush.api.model.User;
 import com.foodrush.api.repository.RestaurantRepository;
@@ -60,7 +65,50 @@ class DeliveryCalculationServiceTest {
   }
 
   @Test
-  @DisplayName("Deve filtrar apenas restaurantes dentro do raio especificado")
+  @DisplayName("Deve usar taxa por km customizada do restaurante quando configurada")
+  void shouldUseCustomFeePerKmWhenConfigured() {
+    UUID restaurantId = UUID.randomUUID();
+    Restaurant restaurant = new Restaurant();
+    restaurant.setId(restaurantId);
+    restaurant.setTradeName("Pizzaria Custom");
+    restaurant.setBaseDeliveryFee(new BigDecimal("5.00"));
+    restaurant.setFeePerKm(new BigDecimal("3.00"));
+    restaurant.setLatitude(new BigDecimal("-23.561414"));
+    restaurant.setLongitude(new BigDecimal("-46.655881"));
+
+    when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
+
+    DeliveryFeeEstimateResponseDTO result = deliveryCalculationService.estimateForRestaurant(
+        restaurantId, new BigDecimal("-23.550520"), new BigDecimal("-46.633308")
+    );
+
+    assertThat(result.feePerKm()).isEqualByComparingTo("3.00");
+    assertThat(result.totalDeliveryFee()).isGreaterThan(new BigDecimal("12.00"));
+  }
+
+  @Test
+  @DisplayName("Deve rejeitar entrega quando distância exceder o raio máximo do restaurante")
+  void shouldRejectWhenExceedingMaxDeliveryRadius() {
+    UUID restaurantId = UUID.randomUUID();
+    Restaurant restaurant = new Restaurant();
+    restaurant.setId(restaurantId);
+    restaurant.setTradeName("Pizzaria Perto");
+    restaurant.setBaseDeliveryFee(new BigDecimal("5.00"));
+    restaurant.setMaxDeliveryRadiusKm(new BigDecimal("2.00"));
+    restaurant.setLatitude(new BigDecimal("-23.561414"));
+    restaurant.setLongitude(new BigDecimal("-46.655881"));
+
+    when(restaurantRepository.findById(restaurantId)).thenReturn(Optional.of(restaurant));
+
+    assertThatThrownBy(() -> deliveryCalculationService.estimateForRestaurant(
+        restaurantId, new BigDecimal("-23.550520"), new BigDecimal("-46.633308")
+    ))
+        .isInstanceOf(BusinessException.class)
+        .hasMessageContaining("excede o raio máximo");
+  }
+
+  @Test
+  @DisplayName("Deve delegar busca de restaurantes próximos para consulta SQL com bounding box e Haversine")
   void shouldFilterRestaurantsWithinRadius() {
     User mockOwner = new User();
     mockOwner.setId(UUID.randomUUID());
@@ -74,16 +122,10 @@ class DeliveryCalculationServiceTest {
     near.setLongitude(new BigDecimal("-46.655881"));
     near.setIsOpen(true);
 
-    // Restaurante 2: Campinas (~90km de SP)
-    Restaurant far = new Restaurant();
-    far.setId(UUID.randomUUID());
-    far.setOwner(mockOwner);
-    far.setTradeName("Restaurante Longe");
-    far.setLatitude(new BigDecimal("-22.909938"));
-    far.setLongitude(new BigDecimal("-47.062633"));
-    far.setIsOpen(true);
-
-    when(restaurantRepository.findAll()).thenReturn(List.of(near, far));
+    when(restaurantRepository.findNearbyRestaurants(
+        eq(-23.550520), eq(-46.633308), eq(5.0),
+        anyDouble(), anyDouble(), anyDouble(), anyDouble()
+    )).thenReturn(List.of(near));
 
     BigDecimal clientLat = new BigDecimal("-23.550520"); // Sé
     BigDecimal clientLon = new BigDecimal("-46.633308");
@@ -94,5 +136,9 @@ class DeliveryCalculationServiceTest {
 
     assertThat(nearby).hasSize(1);
     assertThat(nearby.get(0).tradeName()).isEqualTo("Restaurante Perto");
+    verify(restaurantRepository).findNearbyRestaurants(
+        eq(-23.550520), eq(-46.633308), eq(5.0),
+        anyDouble(), anyDouble(), anyDouble(), anyDouble()
+    );
   }
 }

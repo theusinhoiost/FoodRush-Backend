@@ -47,6 +47,36 @@ public record RestaurantPatchRequestDTO(
   )
   BigDecimal baseDeliveryFee,
 
+  @Schema(
+    description = "Updated additional delivery fee per kilometer in BRL",
+    example = "2.00"
+  )
+  @DecimalMin(
+    value = "0.00",
+    message = "A taxa por km não pode ser negativa"
+  )
+  BigDecimal feePerKm,
+
+  @Schema(
+    description = "Updated maximum delivery radius in kilometers",
+    example = "8.00"
+  )
+  @DecimalMin(
+    value = "0.50",
+    message = "O raio máximo de entrega deve ser de pelo menos 0,5 km"
+  )
+  BigDecimal maxDeliveryRadiusKm,
+
+  @Schema(
+    description = "Updated minimum order subtotal in BRL",
+    example = "25.00"
+  )
+  @DecimalMin(
+    value = "0.00",
+    message = "O pedido mínimo não pode ser negativo"
+  )
+  BigDecimal minOrderValue,
+
   @Schema(description = "Updated restaurant postal address")
   @Valid
   AddressRequestDTO address,
@@ -56,4 +86,16 @@ public record RestaurantPatchRequestDTO(
     example = "true"
   )
   Boolean isOpen
-) {}
+) {
+  public RestaurantPatchRequestDTO(
+    UUID ownerId,
+    String tradeName,
+    String cnpj,
+    String phone,
+    BigDecimal baseDeliveryFee,
+    AddressRequestDTO address,
+    Boolean isOpen
+  ) {
+    this(ownerId, tradeName, cnpj, phone, baseDeliveryFee, null, null, null, address, isOpen);
+  }
+}

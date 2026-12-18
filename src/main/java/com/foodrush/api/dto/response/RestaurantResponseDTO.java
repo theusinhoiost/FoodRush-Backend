@@ -87,8 +87,51 @@ public record RestaurantResponseDTO(
     description = "Optional human-readable reason when the restaurant is closed (e.g., scheduled holiday or outside hours)",
     example = "Fechado de 24/12/2026 até 26/12/2026 (Recesso de Natal)"
   )
-  String closedReason
+  String closedReason,
+
+  @Schema(
+    description = "Additional delivery fee charged per kilometer in BRL",
+    example = "1.50"
+  )
+  BigDecimal feePerKm,
+
+  @Schema(
+    description = "Maximum delivery radius in kilometers (null means no limit)",
+    example = "10.00"
+  )
+  BigDecimal maxDeliveryRadiusKm,
+
+  @Schema(
+    description = "Minimum order subtotal required to place an order in BRL",
+    example = "25.00"
+  )
+  BigDecimal minOrderValue
 ) implements Serializable {
+  public RestaurantResponseDTO(
+    UUID id,
+    UUID ownerId,
+    String tradeName,
+    String cnpj,
+    BigDecimal baseDeliveryFee,
+    BigDecimal latitude,
+    BigDecimal longitude,
+    AddressResponseDTO address,
+    Boolean isOpen,
+    BigDecimal commissionRate,
+    Boolean mpConnected,
+    String mpCollectorId,
+    String imageUrl,
+    String bannerUrl,
+    Boolean autoScheduleEnabled,
+    String closedReason
+  ) {
+    this(
+      id, ownerId, tradeName, cnpj, baseDeliveryFee, latitude, longitude,
+      address, isOpen, commissionRate, mpConnected, mpCollectorId,
+      imageUrl, bannerUrl, autoScheduleEnabled, closedReason,
+      new BigDecimal("1.50"), null, BigDecimal.ZERO
+    );
+  }
   public RestaurantResponseDTO(
     UUID id,
     UUID ownerId,
@@ -151,7 +194,10 @@ public record RestaurantResponseDTO(
       imageUrl,
       bannerUrl,
       Boolean.TRUE.equals(restaurant.getAutoScheduleEnabled()),
-      closedReason
+      closedReason,
+      restaurant.getFeePerKm() != null ? restaurant.getFeePerKm() : new BigDecimal("1.50"),
+      restaurant.getMaxDeliveryRadiusKm(),
+      restaurant.getMinOrderValue() != null ? restaurant.getMinOrderValue() : BigDecimal.ZERO
     );
   }
 }

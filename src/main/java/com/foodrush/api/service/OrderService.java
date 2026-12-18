@@ -345,6 +345,16 @@ public class OrderService {
       order.getItems().add(orderItem);
     }
 
+    if (restaurant.getMinOrderValue() != null
+        && restaurant.getMinOrderValue().compareTo(BigDecimal.ZERO) > 0
+        && calculatedSubtotal.compareTo(restaurant.getMinOrderValue()) < 0) {
+      throw new BusinessException(String.format(
+          "O pedido mínimo deste restaurante é R$ %.2f (subtotal atual: R$ %.2f).",
+          restaurant.getMinOrderValue(),
+          calculatedSubtotal
+      ));
+    }
+
     order.setSubtotal(calculatedSubtotal);
     BigDecimal discountAmount = BigDecimal.ZERO;
     CouponService.AppliedCoupon appliedCoupon = null;

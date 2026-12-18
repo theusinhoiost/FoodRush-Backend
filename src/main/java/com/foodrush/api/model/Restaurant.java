@@ -45,6 +45,25 @@ public class Restaurant {
   )
   private BigDecimal baseDeliveryFee;
 
+  @Column(
+    name = "fee_per_km",
+    precision = 10,
+    scale = 2,
+    nullable = false
+  )
+  private BigDecimal feePerKm = new BigDecimal("1.50");
+
+  @Column(name = "max_delivery_radius_km", precision = 6, scale = 2)
+  private BigDecimal maxDeliveryRadiusKm;
+
+  @Column(
+    name = "min_order_value",
+    precision = 10,
+    scale = 2,
+    nullable = false
+  )
+  private BigDecimal minOrderValue = BigDecimal.ZERO;
+
   @Column(name = "latitude", precision = 9, scale = 6, nullable = false)
   private BigDecimal latitude;
 
@@ -122,6 +141,9 @@ public class Restaurant {
     String cnpj,
     String phone,
     BigDecimal baseDeliveryFee,
+    BigDecimal feePerKm,
+    BigDecimal maxDeliveryRadiusKm,
+    BigDecimal minOrderValue,
     BigDecimal latitude,
     BigDecimal longitude,
     Address address,
@@ -147,6 +169,9 @@ public class Restaurant {
     this.cnpj = cnpj;
     this.phone = phone;
     this.baseDeliveryFee = baseDeliveryFee;
+    this.feePerKm = feePerKm != null ? feePerKm : new BigDecimal("1.50");
+    this.maxDeliveryRadiusKm = maxDeliveryRadiusKm;
+    this.minOrderValue = minOrderValue != null ? minOrderValue : BigDecimal.ZERO;
     this.latitude = latitude;
     this.longitude = longitude;
     this.address = address;

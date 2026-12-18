@@ -1,0 +1,2 @@
+ALTER TABLE restaurants
+    ADD COLUMN IF NOT EXISTS min_order_value DECIMAL(10, 2) NOT NULL DEFAULT 0.00;
